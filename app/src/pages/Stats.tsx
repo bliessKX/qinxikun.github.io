@@ -7,35 +7,44 @@ import { App as AntApp } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import type { ColumnsType } from 'antd/es/table'
 import { useRise } from '../App'
+import { token, useTheme } from '../lib/theme'
 import {
   buildSnapshot, clearVisits, exportVisits, loadVisits, pathLabel,
   DEVICE_META, SOURCE_META,
   type AnalyticsSnapshot, type TrendPoint, type VisitEvent,
 } from '../lib/analytics'
 
-/** antd 暗色算法 + 站点 CRT 琥珀终端 token，只作用于本页。 */
-const THEME = {
-  algorithm: theme.darkAlgorithm,
-  token: {
-    colorPrimary: '#f0a832',
-    colorInfo: '#4dd8e6',
-    colorSuccess: '#7bc96f',
-    colorError: '#e06c60',
-    colorBgBase: '#0b0e14',
-    colorBgContainer: '#121722',
-    colorBgElevated: '#161d2b',
-    colorBorder: '#232b3b',
-    colorBorderSecondary: '#1a2130',
-    colorText: '#e8e3d8',
-    colorTextSecondary: '#8a93a6',
-    colorTextTertiary: '#6b7488',
-    borderRadius: 6,
-    fontFamily: "-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif",
-    fontFamilyCode: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
-  },
-  components: {
-    Table: { headerBg: '#121722', rowHoverBg: '#161d2b', borderColor: '#232b3b' },
-  },
+/** antd 吃不到 CSS 变量：配色直接读站点 token（与 global.css 同一份色板），算法随主题切换。只作用于本页。 */
+const buildAntdTheme = (mode: 'dark' | 'light') => {
+  const bg = token('--bg'), elev = token('--bg-elev'), hover = token('--bg-hover'), line = token('--line')
+  return {
+    algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    token: {
+      colorPrimary: token('--amber'),
+      colorInfo: token('--cyan'),
+      colorSuccess: token('--green'),
+      colorError: token('--red'),
+      colorBgBase: bg,
+      colorBgContainer: elev,
+      colorBgElevated: hover,
+      colorBorder: line,
+      colorBorderSecondary: token('--line-soft'),
+      colorText: token('--ink'),
+      colorTextSecondary: token('--muted'),
+      colorTextTertiary: token('--ink-faint'),
+      borderRadius: 6,
+      fontFamily: "-apple-system, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif",
+      fontFamilyCode: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
+    },
+    components: {
+      Table: { headerBg: elev, rowHoverBg: hover, borderColor: line },
+    },
+  }
+}
+
+/** 来源 / 设备色是 CRT 亮色（给柱子用）；当文字用时换成对应的站点 token，亮色皮肤下才读得清 */
+const INK_OF: Record<string, string> = {
+  '#f0a832': '--amber', '#4dd8e6': '--cyan', '#7bc96f': '--green', '#b98ae0': '--violet', '#8a93a6': '--muted',
 }
 
 const fmt = new Intl.NumberFormat('zh-CN')
@@ -44,8 +53,16 @@ const ftime = (ts: number) => new Date(ts).toLocaleString('zh-CN', {
 })
 
 /* ------------------------------------------------------------ 趋势双系列图 */
+/** 图内 SVG 同样读站点 token：网格线 / 轴文字 / 悬停柱 / UV 折线 / 进度条轨道 */
+const chartInk = () => ({
+  grid: token('--line'), axis: token('--ink-faint'), barHover: token('--amber-hi'),
+  line: token('--cyan'), trail: token('--line'),
+})
+
 function TrendChart({ data }: { data: TrendPoint[] }) {
   const [hover, setHover] = useState(-1)
+  const theme = useTheme()
+  const c = useMemo(chartInk, [theme])
   const W = 900, H = 246, L = 46, R = 14, T = 14, B = 30
   const plotW = W - L - R, plotH = H - T - B
   // 轴上限取 4 的倍数且至少为 4，避免只有 1 条数据时刻度重复成「1 1 1 0」
@@ -74,8 +91,8 @@ function TrendChart({ data }: { data: TrendPoint[] }) {
           const v = Math.round(maxPv * (1 - i / gridCount))
           return (
             <g key={i}>
-              <line x1={L} y1={y} x2={W - R} y2={y} stroke="#232b3b" strokeWidth="1" strokeDasharray="3 5" />
-              <text x={L - 9} y={y + 4} textAnchor="end" fill="#6b7488" fontSize="10" fontFamily="monospace">{v}</text>
+              <line x1={L} y1={y} x2={W - R} y2={y} stroke={c.grid} strokeWidth="1" strokeDasharray="3 5" />
+              <text x={L - 9} y={y + 4} textAnchor="end" fill={c.axis} fontSize="10" fontFamily="monospace">{v}</text>
             </g>
           )
         })}
@@ -83,12 +100,12 @@ function TrendChart({ data }: { data: TrendPoint[] }) {
           <g key={d.key} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(-1)}>
             <rect x={L + step * i} y={T} width={step} height={plotH} fill="transparent" />
             <rect x={xOf(i) - bw / 2} y={yPv(d.pv)} width={bw} height={Math.max(1, T + plotH - yPv(d.pv))}
-              rx="2" fill={hover === i ? '#ffc861' : 'url(#statsBar)'} />
+              rx="2" fill={hover === i ? c.barHover : 'url(#statsBar)'} />
           </g>
         ))}
-        <path d={line} fill="none" stroke="#4dd8e6" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" opacity="0.9" />
+        <path d={line} fill="none" stroke={c.line} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" opacity="0.9" />
         {data.map((d, i) => (data.length <= 14 || i % 3 === 0) && (
-          <text key={d.key} x={xOf(i)} y={H - 9} textAnchor="middle" fill="#6b7488" fontSize="10" fontFamily="monospace">{d.label}</text>
+          <text key={d.key} x={xOf(i)} y={H - 9} textAnchor="middle" fill={c.axis} fontSize="10" fontFamily="monospace">{d.label}</text>
         ))}
       </svg>
       {hover >= 0 && (
@@ -131,6 +148,8 @@ function HourChart({ hours, peak }: { hours: number[]; peak: number }) {
 function StatsBody() {
   useRise()
   const { message } = AntApp.useApp()
+  const mode = useTheme()
+  const ink = useMemo(chartInk, [mode])
   // 记住数据源偏好：跳到别的页面再回来不重置
   const [source, setSource] = useState<'demo' | 'live'>(() => {
     try { return localStorage.getItem('nice2.stats.source') === 'live' ? 'live' : 'demo' } catch { return 'demo' }
@@ -165,11 +184,14 @@ function StatsBody() {
     },
     {
       title: '来源', dataIndex: 'ref', width: 108,
-      render: (r: keyof typeof SOURCE_META) => (
-        <Tag style={{ background: 'transparent', color: SOURCE_META[r]?.color, borderColor: (SOURCE_META[r]?.color || '#888') + '66', fontFamily: 'var(--mono)', fontSize: 11 }}>
-          {SOURCE_META[r]?.label || r}
-        </Tag>
-      ),
+      render: (r: keyof typeof SOURCE_META) => {
+        const c = SOURCE_META[r]?.color || '#888'
+        return (
+          <Tag style={{ background: 'transparent', color: INK_OF[c] ? token(INK_OF[c]) : c, borderColor: c + '66', fontFamily: 'var(--mono)', fontSize: 11 }}>
+            {SOURCE_META[r]?.label || r}
+          </Tag>
+        )
+      },
     },
     {
       title: '设备', dataIndex: 'device', width: 88,
@@ -270,7 +292,7 @@ function StatsBody() {
                       <span className="rank-name" title={p.name}>{p.name}</span>
                       <span className="rank-val mono">{p.count} <em>{p.pct.toFixed(1)}%</em></span>
                     </div>
-                    <Progress percent={p.pct} showInfo={false} size="small" strokeColor="#f0a832" trailColor="#232b3b" />
+                    <Progress percent={p.pct} showInfo={false} size="small" strokeColor="#f0a832" trailColor={ink.trail} />
                   </div>
                 ))}
               </div>
@@ -286,7 +308,7 @@ function StatsBody() {
                       <span className="rank-name">{x.label}</span>
                       <span className="rank-val mono">{x.count} <em>{x.pct.toFixed(1)}%</em></span>
                     </div>
-                    <Progress percent={x.pct} showInfo={false} size="small" strokeColor={x.color} trailColor="#232b3b" />
+                    <Progress percent={x.pct} showInfo={false} size="small" strokeColor={x.color} trailColor={ink.trail} />
                   </div>
                 ))}
               </div>
@@ -299,7 +321,7 @@ function StatsBody() {
                       <span className="rank-name">{x.label}</span>
                       <span className="rank-val mono">{x.count} <em>{x.pct.toFixed(1)}%</em></span>
                     </div>
-                    <Progress percent={x.pct} showInfo={false} size="small" strokeColor={x.color} trailColor="#232b3b" />
+                    <Progress percent={x.pct} showInfo={false} size="small" strokeColor={x.color} trailColor={ink.trail} />
                   </div>
                 ))}
               </div>
@@ -337,8 +359,10 @@ function StatsBody() {
 }
 
 export default function Stats() {
+  const mode = useTheme()
+  const antdTheme = useMemo(() => buildAntdTheme(mode), [mode])
   return (
-    <ConfigProvider theme={THEME} locale={zhCN}>
+    <ConfigProvider theme={antdTheme} locale={zhCN}>
       <AntApp>
         <StatsBody />
       </AntApp>

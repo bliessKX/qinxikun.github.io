@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { alpha, token, THEME_EVENT } from '../../lib/theme'
 
 /* Sprint 3 — Home 3D Hero 的 v1 实现：Canvas 2D 粒子技术网络。
  * 计划书要求 R3F，今日裁剪为 Canvas 2D（理由见 TECH_STACK_DECISIONS.md §2）。
@@ -41,6 +42,17 @@ export default function ParticleHero() {
     let running = true
     const mouse = { x: -9999, y: -9999, px: 0, py: 0 }
     let hover: Node | null = null
+    /* 绘制色读全局 CSS token（随主题）：暗色取值即原 CRT 配色，亮色自动换纸面深墨 */
+    let amber = token('--amber')
+    let cyan = token('--cyan')
+    let labelDim = alpha(token('--muted'), 0.9)
+    const onTheme = () => {
+      amber = token('--amber')
+      cyan = token('--cyan')
+      labelDim = alpha(token('--muted'), 0.9)
+      draw()
+    }
+    document.addEventListener(THEME_EVENT, onTheme)
 
     function resize() {
       if (!canvas || !ctx) return
@@ -84,8 +96,8 @@ export default function ParticleHero() {
             const o = (1 - d / LINK) * 0.34
             const hl = (hover === a || hover === b) && (a === hover || b === hover)
             ctx.strokeStyle = hl
-              ? `rgba(240,168,50,${o + 0.3})`
-              : `rgba(77,216,230,${o * 0.55})`
+              ? alpha(amber, o + 0.3)
+              : alpha(cyan, o * 0.55)
             ctx.lineWidth = hl ? 1.1 : 0.6
             ctx.beginPath()
             ctx.moveTo(a.x + dx * (a.r / 5), a.y + dy * (a.r / 5))
@@ -101,12 +113,12 @@ export default function ParticleHero() {
         const r = n === hover ? n.r * 1.9 : n.r
         ctx.beginPath()
         ctx.arc(x, y, r, 0, Math.PI * 2)
-        ctx.fillStyle = n === hover ? '#f0a832' : n.hot ? 'rgba(240,168,50,0.85)' : 'rgba(77,216,230,0.7)'
+        ctx.fillStyle = n === hover ? amber : n.hot ? alpha(amber, 0.85) : alpha(cyan, 0.7)
         ctx.fill()
         // 标签：悬停或热点节点常显
         if (n === hover || (n.hot && W > 700)) {
           ctx.font = '11px "JetBrains Mono", monospace'
-          ctx.fillStyle = n === hover ? '#f0a832' : 'rgba(138,147,166,0.9)'
+          ctx.fillStyle = n === hover ? amber : labelDim
           ctx.fillText(n.label, x + r + 6, y + 3.5)
         }
       }
@@ -164,6 +176,7 @@ export default function ParticleHero() {
       canvas.removeEventListener('mouseleave', onLeave)
       canvas.removeEventListener('click', onClick)
       document.removeEventListener('visibilitychange', onVis)
+      document.removeEventListener(THEME_EVENT, onTheme)
     }
   }, [nav])
 

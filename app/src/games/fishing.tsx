@@ -17,7 +17,13 @@ const LS_DEX = 'fishing.dex.v1'
 const LS_GOLD = 'fishing.gold.v1'
 
 type Rarity = 1 | 2 | 3 | 4
-const RARITY = { 1: { label: '常见', color: '#8fd8ec' }, 2: { label: '少见', color: '#7bc96f' }, 3: { label: '稀有', color: '#f0a832' }, 4: { label: '传说', color: '#e06c60' } } as const
+/* color 给 Phaser 画布用（画面恒为暗色）；ink 给页面上的文字 / 边框用，是 CSS 变量，跟站点主题走 */
+const RARITY = {
+  1: { label: '常见', color: '#8fd8ec', ink: 'var(--fish-common)' },
+  2: { label: '少见', color: '#7bc96f', ink: 'var(--green)' },
+  3: { label: '稀有', color: '#f0a832', ink: 'var(--amber)' },
+  4: { label: '传说', color: '#e06c60', ink: 'var(--red)' },
+} as const
 
 interface FishDef { id: string; name: string; emoji: string; zones: number[]; rarity: Rarity; gold: number; base: number; var: number; rainOnly?: boolean }
 
@@ -604,7 +610,7 @@ export default function FishingSim() {
           <div>
             <b>{card.name}</b>
             {card.isNew && <i className="fish-new">NEW!</i>}
-            <div className="mono muted" style={{ color: RARITY[card.rarity].color }}>{RARITY[card.rarity].label} · {card.size}cm · +{card.gold}💰</div>
+            <div className="mono muted" style={{ color: RARITY[card.rarity].ink }}>{RARITY[card.rarity].label} · {card.size}cm · +{card.gold}💰</div>
           </div>
         </div>
       )}
@@ -617,10 +623,10 @@ export default function FishingSim() {
               {FISHES.map((f) => {
                 const e = dex[f.id]
                 return (
-                  <div key={f.id} className={`fish-dex-item${e ? ' got' : ''}`} style={{ borderColor: e ? RARITY[f.rarity].color : undefined }}>
+                  <div key={f.id} className={`fish-dex-item${e ? ' got' : ''}`} style={{ borderColor: e ? RARITY[f.rarity].ink : undefined }}>
                     <span className="fish-dex-emoji">{e ? f.emoji : '❓'}</span>
                     <b>{e ? f.name : '???'}</b>
-                    <i className="mono" style={{ color: RARITY[f.rarity].color }}>{RARITY[f.rarity].label}</i>
+                    <i className="mono" style={{ color: RARITY[f.rarity].ink }}>{RARITY[f.rarity].label}</i>
                     {e && <span className="mono muted">×{e.count} · 最大 {e.max}cm</span>}
                     {f.rainOnly && <span className="fish-rain">🌧️ 雨期限定</span>}
                   </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import raw from '../../data/graph.json'
+import { alpha, token, THEME_EVENT } from '../../lib/theme'
 
 /* Sprint 6（2D 部分）— 知识图谱 Canvas 力导向实现。
  * 数据来自 graph.json（节点/边），坐标完全由模拟生成，不写死。
@@ -16,8 +17,19 @@ interface GNode {
 interface XNode extends GNode { x: number; y: number; vx: number; vy: number }
 
 const graph = raw as { nodes: GNode[]; edges: [string, string, string][] }
-const TYPE_COLOR: Record<NodeType, string> = {
-  tech: '#4dd8e6', article: '#f0a832', tool: '#7bc96f',
+/* 画布配色读全局 CSS token（随主题）：节点 = 青/琥珀/绿，连线 = --edge，标签 = ink 加透明。
+   暗色取值即原 CRT 配色；亮色自动换纸面深墨。 */
+function kgPalette() {
+  const amber = token('--amber')
+  return {
+    type: {
+      tech: token('--cyan'), article: amber, tool: token('--green'),
+    } as Record<NodeType, string>,
+    edge: token('--edge'),
+    hl: amber,
+    sel: amber,
+    labelDim: alpha(token('--ink'), 0.85),
+  }
 }
 const TYPE_LABEL: Record<NodeType, string> = {
   tech: '技术', article: '文章', tool: '工具',
@@ -71,6 +83,11 @@ export default function KnowledgeGraph() {
     let downX = 0, downY = 0
     let hover: string | null = null
     let mouseX = -9999, mouseY = -9999
+
+    /* 主题切换时重读色板并立即重绘一帧（布局模拟无需重启） */
+    let pal = kgPalette()
+    const onTheme = () => { pal = kgPalette(); draw() }
+    document.addEventListener(THEME_EVENT, onTheme)
 
     const activeCats = () => (cat === '全部' ? null : new Set(graph.nodes.filter((n) => n.category === cat).map((n) => n.id)))
     let visibleSet = activeCats()
@@ -162,7 +179,7 @@ export default function KnowledgeGraph() {
         if (!a || !b || !isVisible(a) || !isVisible(b)) continue
         const hl = sel && (s === sel.id || t === sel.id)
         const dim = kw && !match(a) && !match(b)
-        ctx.strokeStyle = hl ? 'rgba(240,168,50,0.6)' : dim ? 'rgba(35,43,59,0.35)' : 'rgba(35,43,59,0.9)'
+        ctx.strokeStyle = hl ? alpha(pal.hl, 0.6) : dim ? alpha(pal.edge, 0.35) : alpha(pal.edge, 0.9)
         ctx.lineWidth = hl ? 1.4 : 0.8
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
       }
@@ -175,13 +192,13 @@ export default function KnowledgeGraph() {
         const isNb = sel && adj.get(sel.id)?.has(n.id)
         ctx.globalAlpha = m || isNb || isSel ? 1 : 0.28
         ctx.beginPath(); ctx.arc(n.x, n.y, isSel ? r * 1.7 : r, 0, Math.PI * 2)
-        ctx.fillStyle = TYPE_COLOR[n.type]
+        ctx.fillStyle = pal.type[n.type]
         ctx.fill()
-        if (isSel) { ctx.strokeStyle = '#f0a832'; ctx.lineWidth = 2; ctx.stroke() }
+        if (isSel) { ctx.strokeStyle = pal.sel; ctx.lineWidth = 2; ctx.stroke() }
         // 文章与选中/悬停节点显示名字
         if ((n.type === 'article' && W > 620) || isSel || isNb || (hover === n.id)) {
           ctx.font = (isSel ? '600 ' : '') + '11px "JetBrains Mono", monospace'
-          ctx.fillStyle = isSel ? '#f0a832' : 'rgba(232,227,216,0.85)'
+          ctx.fillStyle = isSel ? pal.sel : pal.labelDim
           ctx.fillText(n.name, n.x + r + 5, n.y + 3.5)
         }
         ctx.globalAlpha = 1
@@ -274,6 +291,7 @@ export default function KnowledgeGraph() {
       canvas.removeEventListener('pointerup', onUp)
       canvas.removeEventListener('pointerleave', onLeave)
       document.removeEventListener('visibilitychange', onVis)
+      document.removeEventListener(THEME_EVENT, onTheme)
     }
   }, [q, cat, sel, adj, nav])
 
@@ -302,10 +320,10 @@ export default function KnowledgeGraph() {
           </div>
         )}
       </div>
-      <div style={{ padding: '10px 16px', borderTop: '1px solid var(--line)', fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted)', display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-        <span><span style={{ color: TYPE_COLOR.tech }}>●</span> 技术 {graph.nodes.filter((n) => n.type === 'tech').length}</span>
-        <span><span style={{ color: TYPE_COLOR.article }}>●</span> 文章 {graph.nodes.filter((n) => n.type === 'article').length}</span>
-        <span><span style={{ color: TYPE_COLOR.tool }}>●</span> 工具 {graph.nodes.filter((n) => n.type === 'tool').length}</span>
+      <div className="kg-legend">
+        <span><span className="lg-tech">●</span> 技术 {graph.nodes.filter((n) => n.type === 'tech').length}</span>
+        <span><span className="lg-article">●</span> 文章 {graph.nodes.filter((n) => n.type === 'article').length}</span>
+        <span><span className="lg-tool">●</span> 工具 {graph.nodes.filter((n) => n.type === 'tool').length}</span>
         <span>边 {graph.edges.length} · 拖拽节点 · 点击节点直达笔记与工具</span>
       </div>
     </div>

@@ -2,10 +2,12 @@ import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useRise } from '../App'
 import { GUESTBOOK_ENABLED, GISCUS, isGiscusConfigured } from '../lib/backend'
+import { useTheme } from '../lib/theme'
 
 export default function Guestbook() {
   useRise()
   const ready = isGiscusConfigured()
+  const theme = useTheme()
 
   useEffect(() => { document.title = '留言板 — NICE.BLOG 2.0' }, [])
 
@@ -27,7 +29,8 @@ export default function Guestbook() {
       'data-reactions-enabled': '1',
       'data-emit-metadata': '0',
       'data-input-position': 'top',
-      'data-theme': GISCUS.theme,
+      // 评论组件跟站点主题走：切换时下面的依赖变化 → 重挂脚本，iframe 以新皮肤重新加载
+      'data-theme': theme === 'light' ? 'light' : GISCUS.theme,
       'data-lang': GISCUS.lang,
       'data-loading': 'lazy',
     }
@@ -35,7 +38,7 @@ export default function Guestbook() {
     // replaceChildren 兼容 StrictMode 双调用：容器内始终只有一个 script
     host.replaceChildren(s)
     return () => { host.replaceChildren() }
-  }, [ready])
+  }, [ready, theme])
 
   return (
     <div className="page gb">

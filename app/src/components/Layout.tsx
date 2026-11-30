@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
 import { GUESTBOOK_ENABLED } from '../lib/backend'
+import { toggleTheme, useTheme } from '../lib/theme'
 
 const NAV = [
   { to: '/', label: 'home' },
@@ -17,9 +18,23 @@ const NAV = [
   { to: '/about', label: 'about' },
 ].filter((n) => n.to !== '/guestbook' || GUESTBOOK_ENABLED)
 
+/* 明暗切换图标：暗色下显示太阳（点一下到亮色），亮色下显示月亮 */
+const SUN = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4.2" />
+    <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
+  </svg>
+)
+const MOON = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+  </svg>
+)
+
 export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const section = pathname.split('/')[1] || ''
+  const theme = useTheme()
 
   return (
     <>
@@ -35,6 +50,14 @@ export default function Layout({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav>
+        <button
+          className="theme-toggle"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? '切换到亮色' : '切换到暗色'}
+          aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
+        >
+          {theme === 'dark' ? SUN : MOON}
+        </button>
       </header>
 
       <main>{children}</main>
