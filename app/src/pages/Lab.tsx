@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useRise } from '../App'
 
 /* Sprint 7（v1 降级版）— 技术实验室：
@@ -33,7 +34,7 @@ export default function Lab() {
     <div className="page">
       <div className="page-head">
         <h1><span className="slash">/</span>lab</h1>
-        <p>在线开发工作台 v1 —— 全部计算在本机完成，输入不离开浏览器。SQLite 沙箱与 Monaco 编辑器在后续版本加入。</p>
+        <p>轻量工作台 —— 全部计算在本机完成，输入不离开浏览器。Monaco、SQL 沙箱等重型工具已搬到 <Link to="/workbench" style={{ color: 'var(--amber)' }}>workbench ↗</Link>。</p>
       </div>
 
       <div className="lab-grid">
@@ -85,6 +86,12 @@ export default function Lab() {
             <span className="muted mono" style={{ fontSize: 12, wordBreak: 'break-all', flex: '1 1 180px' }}>{b64}</span>
           </div>
         </div>
+
+        <Link to="/workbench" className="card lab-card rise wb-entry" style={{ textDecoration: 'none' }}>
+          <h4>重型工作台 ↗</h4>
+          <div className="l-desc">Monaco 多语言编辑器 · SQLite 沙箱 · Mermaid 流程图 · ECharts 图表 · HTTP 请求台 · JWT/UUID/哈希 · 二维码 · 图片压缩。按需加载，不拖慢本站。</div>
+          <div className="mono" style={{ color: 'var(--amber)', marginTop: 14, fontSize: 12 }}>进入 workbench →</div>
+        </Link>
       </div>
     </div>
   )

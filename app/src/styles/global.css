@@ -2073,3 +2073,129 @@ button { font-family: inherit; cursor: pointer; }
 @media (max-width: 620px) {
   .og-frame { height: clamp(340px, 62vh, 520px); }
 }
+
+/* ================= Workbench · 开源组件工作台 =================
+ * 视觉语言：终端仪表盘。粗线框 + 琥珀状态灯 + 等宽字标签。
+ * 重工具按需加载，样式也全部集中在这里，不污染其它页。 */
+.wb-entry { display: block; transition: border-color .15s, background .15s; }
+.wb-entry:hover { border-color: var(--amber-dim); background: var(--bg-hover); }
+
+.wb-tabs {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  margin: 18px 0 14px;
+}
+.wb-tab {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  padding: 11px 13px; text-align: left; cursor: pointer;
+  font-family: var(--mono); font-size: 13px; color: var(--ink);
+  background: var(--bg-elev); border: 1px solid var(--line); border-radius: 4px;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.wb-tab small { font-size: 10.5px; color: var(--muted); }
+.wb-tab:hover { border-color: var(--amber-dim); }
+.wb-tab.on { color: var(--amber); border-color: var(--amber); background: rgba(240,168,50,.07); }
+.wb-tab.on small { color: var(--amber); opacity: .75; }
+.wb-tab:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.wb-panel {
+  background: var(--bg-elev); border: 1px solid var(--line);
+  border-radius: var(--radius); overflow: hidden;
+}
+.wb-panel-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px; font-size: 12px; color: var(--ink);
+  border-bottom: 1px solid var(--line); background: var(--bg-hover);
+}
+.wb-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+.wb-hint { font-size: 11px; color: var(--muted); }
+
+.wb-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding: 11px 14px; border-bottom: 1px solid var(--line);
+}
+.wb-toolbar label { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--muted); }
+.wb-toolbar select, .wb-http-bar select, .wb-input {
+  font: 12px var(--mono); color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px;
+}
+.wb-toolbar select:focus-visible, .wb-http-bar select:focus-visible,
+.wb-input:focus-visible, .wb-codearea:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 1px;
+}
+.wb-loading { padding: 36px; text-align: center; color: var(--muted); font-size: 13px; }
+
+.wb-editor-shell { background: #1e1e1e; }
+.wb-codearea {
+  width: 100%; min-height: 120px; resize: vertical;
+  font: 12.5px/1.7 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 4px; padding: 11px 13px;
+  white-space: pre; overflow: auto; tab-size: 2;
+}
+.wb-out { min-height: 300px; white-space: pre-wrap; word-break: break-word; }
+.wb-label { display: block; font-size: 11px; color: var(--muted); margin: 10px 0 6px; letter-spacing: .04em; }
+.wb-mermaid-grid, .wb-http-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; }
+.wb-mermaid-grid .wb-codearea, .wb-http-grid .wb-codearea { min-height: 400px; }
+.wb-mermaid-out, .wb-chart-host {
+  min-height: 400px; border: 1px dashed var(--line); border-radius: 4px;
+  /* 跟随主题：暗色微微压暗，亮色保持干净纸面，避免浅色下发灰 */
+  background: var(--bg); overflow: auto; padding: 8px;
+}
+.wb-svg svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+
+.wb-result { padding: 0 14px 14px; }
+.wb-result-meta { font-size: 11.5px; color: var(--cyan); margin: 10px 0 8px; }
+.wb-table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.wb-table { width: 100%; border-collapse: collapse; font: 12px var(--mono); }
+.wb-table th, .wb-table td { padding: 7px 11px; text-align: left; border-bottom: 1px solid var(--line); }
+.wb-table th { color: var(--amber); background: var(--bg-hover); position: sticky; top: 0; }
+.wb-table td { color: var(--ink); }
+.wb-table td em { color: var(--muted); font-style: normal; }
+
+.wb-http-bar { display: flex; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.wb-http-bar input {
+  flex: 1; min-width: 0; font: 12px var(--mono); color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px;
+}
+.wb-http-grid > div { display: flex; flex-direction: column; }
+.wb-http-grid > div .wb-codearea { flex: 1; }
+
+.wb-encode, .wb-qr, .wb-image { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; }
+.wb-card { padding: 16px 18px; }
+.wb-card h4 { font-family: var(--mono); font-size: 14px; color: var(--ink); }
+.wb-desc { font-size: 11.5px; color: var(--muted); margin: 6px 0 12px; }
+.wb-input { width: 100%; }
+.wb-jwt { display: grid; gap: 10px; margin-top: 12px; }
+.wb-jwt pre {
+  margin-top: 5px; padding: 10px; max-height: 180px; overflow: auto;
+  font: 11.5px/1.6 var(--mono); color: var(--cyan);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+}
+.wb-hash { display: grid; gap: 3px; margin-top: 10px; }
+.wb-hash span { font-size: 10.5px; color: var(--muted); }
+.wb-hash code { font: 11px var(--mono); color: var(--green); word-break: break-all; }
+.wb-hash .kg-chip { margin-top: 8px; }
+.kg-chip + .kg-chip { margin-left: 6px; }
+
+.wb-colors { display: flex; align-items: center; gap: 14px; margin-top: 12px; flex-wrap: wrap; }
+.wb-colors label { display: inline-flex; align-items: center; gap: 6px; font: 11.5px var(--mono); color: var(--muted); }
+.wb-colors input[type='color'] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
+.wb-qr-preview, .wb-image-preview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.wb-qr-preview img, .wb-image-preview img { max-width: 100%; max-height: 320px; object-fit: contain; border: 1px solid var(--line); border-radius: 4px; }
+.wb-image .wb-card input[type='file'] { font: 11.5px var(--mono); color: var(--muted); margin-bottom: 10px; max-width: 100%; }
+.wb-range { display: grid; gap: 5px; font-size: 11.5px; color: var(--muted); margin: 10px 0; }
+.wb-range input[type='range'] { accent-color: var(--amber); width: 100%; }
+
+@media (max-width: 860px) {
+  .wb-tabs { grid-template-columns: repeat(2, 1fr); }
+  .wb-mermaid-grid, .wb-http-grid, .wb-encode, .wb-qr, .wb-image { grid-template-columns: 1fr; }
+  .wb-mermaid-grid .wb-codearea, .wb-http-grid .wb-codearea { min-height: 220px; }
+  .wb-mermaid-out, .wb-chart-host { min-height: 280px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-tab, .wb-entry { transition: none; }
+}

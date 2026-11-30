@@ -13,6 +13,7 @@ const NAV = [
   { to: '/games', label: 'games' },
   { to: '/knowledge', label: 'knowledge' },
   { to: '/lab', label: 'lab' },
+  { to: '/workbench', label: 'workbench' },
   { to: '/projects', label: 'projects' },
   { to: '/guestbook', label: 'guestbook' },
   { to: '/about', label: 'about' },

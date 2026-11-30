@@ -24,6 +24,8 @@ const News = lazy(() => import('./pages/News'))
 const Apis = lazy(() => import('./pages/Apis'))
 /* 游戏大厅按需加载：Phaser/Matter/Three 只在玩对应游戏时才下发 */
 const Games = lazy(() => import('./pages/Games'))
+/* 工作台按需加载：Monaco/sql.js/Mermaid/ECharts 重依赖只在访问 /workbench 时下发 */
+const Workbench = lazy(() => import('./pages/Workbench'))
 
 /** 入场编排：给 .rise 元素做一次 IntersectionObserver 淡入 */
 export function useRise() {
@@ -70,6 +72,11 @@ export default function App() {
         <Route path="/tools" element={<Tools />} />
         <Route path="/knowledge" element={<Knowledge />} />
         <Route path="/lab" element={<Lab />} />
+        <Route path="/workbench" element={
+          <Suspense fallback={<div className="page"><div className="page-head"><p className="mono">/workbench · 装载工具箱…</p></div></div>}>
+            <Workbench />
+          </Suspense>
+        } />
         <Route path="/projects" element={<Projects />} />
         <Route path="/about" element={<About />} />
         <Route path="/guestbook" element={<Guestbook />} />
