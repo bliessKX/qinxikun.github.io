@@ -2199,3 +2199,9 @@ button { font-family: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .wb-tab, .wb-entry { transition: none; }
 }
+
+/* ---- 3D 赛车 HUD 当前车型缩略图 ---- */
+.rc-hud-car { display: inline-flex; align-items: center; gap: 6px; }
+.rc-hud-car img { width: 42px; height: 26px; object-fit: cover; border: 1px solid var(--amber); border-radius: 3px; }
+.rc-hud-car b { font-size: 11px; color: var(--amber); white-space: nowrap; }
+@media (max-width: 620px) { .rc-hud-car b { display: none; } }

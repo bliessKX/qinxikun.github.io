@@ -40,120 +40,288 @@ const bridge = {
   onDead: (_d: { dist: number; coins: number; best: number; isNew: boolean }) => {},
 }
 
-/* ---------- 程序化车辆建模 ---------- */
-function profilePts(profile: CarSpec['profile']): Array<[number, number]> {
-  switch (profile) {
-    case 'luxury': return [[-2.45, 0.34], [-1.5, 0.5], [-0.95, 0.66], [0.2, 0.82], [1.35, 0.8], [2.1, 0.62], [2.45, 0.5]]
-    case 'muscle': return [[-2.35, 0.3], [-1.7, 0.42], [-0.85, 0.6], [-0.05, 0.76], [0.9, 0.68], [1.7, 0.62], [2.35, 0.56]]
-    case 'sport': return [[-2.3, 0.26], [-1.75, 0.36], [-0.95, 0.5], [-0.3, 0.72], [0.45, 0.74], [1.35, 0.6], [2.1, 0.46], [2.3, 0.4]]
-    case 'fastback': return [[-2.5, 0.28], [-1.7, 0.42], [-0.85, 0.56], [0, 0.74], [1.0, 0.68], [1.9, 0.5], [2.5, 0.38]]
-  }
+/* ---------- 程序化车辆建模 v2 · 地平线质感 ----------
+ * 车身用平滑曲面轮廓（CatmullRom 采样 + 挤出圆角），分件渲染：
+ * 主车身 / 座舱玻璃 / 轮拱 / 多辐轮毂 / 进气格栅 / 灯组 / 后视镜 / 尾翼。
+ * 车漆用 MeshPhysicalMaterial + clearcoat 清漆层，配合场景 PMREM 环境反射出金属光泽。 */
+type CarProfile = CarSpec['profile']
+
+/* 每种车型的侧轮廓控制点 [z(车长方向), y(离地高度)] —— 车头在负 z */
+const PROFILE: Record<CarProfile, Array<[number, number]>> = {
+  /* 迈巴赫：长轴距、平直车顶、厚重尾部 */
+  luxury:  [[-2.55,0.30],[-2.35,0.44],[-1.75,0.52],[-1.25,0.60],[-0.75,0.86],[-0.05,0.94],[0.85,0.92],[1.45,0.78],[2.15,0.62],[2.52,0.48],[2.58,0.32]],
+  /* 肌肉车：长引擎盖、低车顶、短尾部 */
+  muscle:  [[-2.42,0.28],[-2.20,0.42],[-1.55,0.50],[-0.75,0.56],[-0.25,0.78],[0.55,0.82],[1.25,0.70],[1.95,0.60],[2.35,0.52],[2.42,0.30]],
+  /* 保时捷 911：圆润蛙脸、快速溜背 */
+  sport:   [[-2.35,0.26],[-2.12,0.40],[-1.60,0.48],[-1.05,0.54],[-0.55,0.72],[0.15,0.78],[0.85,0.68],[1.55,0.52],[2.05,0.42],[2.30,0.34],[2.32,0.26]],
+  /* SU7：低趴流线、大溜背 */
+  fastback:[[-2.52,0.26],[-2.30,0.40],[-1.70,0.48],[-1.05,0.58],[-0.45,0.76],[0.25,0.80],[1.05,0.66],[1.75,0.48],[2.25,0.38],[2.50,0.30],[2.52,0.24]],
 }
-function topY(pts: Array<[number, number]>, x: number): number {
-  for (let i = 0; i < pts.length - 1; i++) {
-    if (x >= pts[i][0] && x <= pts[i + 1][0]) {
-      const t = (x - pts[i][0]) / (pts[i + 1][0] - pts[i][0])
-      return pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t
-    }
-  }
-  return pts[pts.length - 1][1]
+/* 座舱玻璃轮廓：刻意压低、缩短，让车漆车身占视觉主体（避免从车尾看像分层蛋糕） */
+const CABIN: Record<CarProfile, Array<[number, number]>> = {
+  luxury:  [[-0.95,0.61],[-0.55,0.82],[0.05,0.89],[0.68,0.87],[1.18,0.74]],
+  muscle:  [[-0.50,0.57],[-0.15,0.75],[0.40,0.79],[0.95,0.68],[1.30,0.57]],
+  sport:   [[-0.88,0.55],[-0.42,0.70],[0.10,0.75],[0.62,0.64],[1.12,0.52]],
+  fastback:[[-1.00,0.59],[-0.35,0.74],[0.25,0.77],[0.90,0.62],[1.52,0.47]],
 }
 
-function buildCar(spec: CarSpec, trafficPaint?: number): { g: THREE.Group; wheels: THREE.Group[]; flames: THREE.Mesh[] } {
-  const g = new THREE.Group()
-  const scale = spec.len / 4.8
-  const pts = profilePts(spec.profile)
-  const paint = trafficPaint ?? spec.paint
-  /* 车身：侧轮廓挤出（带倒角圆润漆面） */
-  const shape = new THREE.Shape()
-  shape.moveTo(pts[0][0], 0.16)
-  for (const [x, y] of pts) shape.lineTo(x, y)
-  shape.lineTo(pts[pts.length - 1][0], 0.16)
-  shape.closePath()
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: spec.wide - 0.16, bevelEnabled: true, bevelSize: 0.09, bevelThickness: 0.07, bevelSegments: 2, steps: 1 })
+/** 用 CatmullRom 把控制点插值成平滑曲线后生成侧向 Shape。
+ *  arches 传轮拱 [z, 半径]：直接在「底边」挖两个向上的半圆凹陷，
+ *  而不是用 Shape.holes（那会把车身主体整块切碎）。 */
+function smoothSideShape(pts: Array<[number, number]>, floorY: number, arches?: Array<[number, number]>): THREE.Shape {
+  const curve = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(z, y, 0)), false, 'catmullrom', 0.35)
+  const samples = curve.getPoints(pts.length * 6)
+  const s = new THREE.Shape()
+  /* 沿上表面从车头走到车尾 */
+  s.moveTo(samples[0].x, samples[0].y)
+  for (const p of samples) s.lineTo(p.x, p.y)
+  /* 沿底边从车尾走回车头，遇到轮拱就画一个向上的半圆凹陷 */
+  const endZ = samples[samples.length - 1].x
+  if (arches && arches.length) {
+    const sorted = [...arches].sort((a, b) => b[0] - a[0])  // 从车尾往车头
+    let cursor = endZ
+    for (const [az, r] of sorted) {
+      s.lineTo(az + r, floorY)
+      /* 半圆：从右端 (az+r,floorY) 逆时针画到左端 (az-r,floorY)，顶点在 az,floorY+r */
+      s.absarc(az, floorY, r, 0, Math.PI, false)
+      cursor = az - r
+    }
+    s.lineTo(samples[0].x, floorY)
+  } else {
+    s.lineTo(endZ, floorY)
+    s.lineTo(samples[0].x, floorY)
+  }
+  s.closePath()
+  return s
+}
+function extrudeSide(shape: THREE.Shape, depth: number, bevel: number): THREE.ExtrudeGeometry {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    /* 不用 bevel：细长车身上 bevelSegments 会在侧面叠出明显台阶（像千层蛋糕），
+       圆润感交给 CatmullRom 曲线本身 + clearcoat 高光 */
+    depth, bevelEnabled: false,
+    steps: 1, curveSegments: 10,
+  })
   geo.rotateY(-Math.PI / 2)
   geo.computeBoundingBox()
   const bb = geo.boundingBox!
   geo.translate(-(bb.max.x + bb.min.x) / 2, 0, -(bb.max.z + bb.min.z) / 2)
-  const body = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: paint, metalness: 0.75, roughness: 0.28 }))
+  return geo
+}
+/** 车身轮廓在指定 z 处的表面高度（用于放灯、格栅、条纹） */
+function surfaceY(pts: Array<[number, number]>, z: number): number {
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (z >= pts[i][0] && z <= pts[i + 1][0]) {
+      const t = (z - pts[i][0]) / (pts[i + 1][0] - pts[i][0])
+      return pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t
+    }
+  }
+  return z < pts[0][0] ? pts[0][1] : pts[pts.length - 1][1]
+}
+
+function buildCar(spec: CarSpec, trafficPaint?: number): { g: THREE.Group; wheels: THREE.Group[]; flames: THREE.Mesh[] } {
+  const g = new THREE.Group()
+  const scale = spec.len / 4.9
+  const pts = PROFILE[spec.profile]
+  const cabPts = CABIN[spec.profile]
+  const paint = trafficPaint ?? spec.paint
+  const W = spec.wide
+  const wheelZ = spec.len * 0.305 / scale   // 轮距（未缩放坐标）
+  const wheelR = 0.38
+
+  /* 车漆：清漆层让高光更锐利，接近实车金属漆 */
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: paint, metalness: 0.72, roughness: 0.26,
+    clearcoat: 1, clearcoatRoughness: 0.09, envMapIntensity: 1.5,
+  })
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x11131a, metalness: 0.4, roughness: 0.7 })
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc9d0dc, metalness: 1, roughness: 0.16, envMapIntensity: 2 })
+
+  /* ① 主车身（带轮拱开口） */
+  /* 车身用完整实心轮廓：轮拱凹陷在细长车身上会把它切成三段（实测翻车），
+     车轮独立贴在侧面下方即可，视觉上照样是四个轮子 */
+  const bodyGeo = extrudeSide(smoothSideShape(pts, 0.20), W - 0.12, 0.05)
+  const body = new THREE.Mesh(bodyGeo, paintMat)
   body.scale.set(scale, 1, 1)
+  body.castShadow = true
   g.add(body)
-  /* 座舱玻璃 */
-  const cabShape = new THREE.Shape()
-  const cabPts: Array<[number, number]> = [[-0.85, 0.52], [-0.15, 0.74], [0.75, 0.64], [1.3, 0.5]]
-  cabShape.moveTo(cabPts[0][0], cabPts[0][1])
-  for (const [x, y] of cabPts) cabShape.lineTo(x, y)
-  cabShape.lineTo(1.3, 0.42); cabShape.lineTo(-0.85, 0.42); cabShape.closePath()
-  const cabGeo = new THREE.ExtrudeGeometry(cabShape, { depth: spec.wide - 0.5, bevelEnabled: false })
-  cabGeo.rotateY(-Math.PI / 2)
-  cabGeo.computeBoundingBox()
-  const cb = cabGeo.boundingBox!
-  cabGeo.translate(-(cb.max.x + cb.min.x) / 2, 0, -(cb.max.z + cb.min.z) / 2)
-  const cab = new THREE.Mesh(cabGeo, new THREE.MeshStandardMaterial({ color: spec.glass, metalness: 0.9, roughness: 0.12 }))
+
+  /* ② 座舱玻璃罩：比车身略窄，深色反光玻璃 + 清漆高光 */
+  /* 玻璃是薄片：底边取座舱最高的那点再往下 0.12，不挖进车身 */
+  const cabFloor = Math.min(...cabPts.map((p) => p[1])) - 0.09
+  const cabShape = smoothSideShape(cabPts, cabFloor)
+  const cabGeo = extrudeSide(cabShape, W - 0.42, 0.035)
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: spec.glass, metalness: 0.55, roughness: 0.08,
+    clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 2.2,
+    transparent: true, opacity: 0.94,
+  })
+  const cab = new THREE.Mesh(cabGeo, glassMat)
   cab.scale.set(scale, 1, 1)
+  cab.position.y = 0.01
   g.add(cab)
-  /* 引擎盖拉条纹（大黄蜂/野马） */
+
+  /* ③ B 柱（深色竖条，把侧窗分成前后两块，更像真车） */
+  const bPillarZ = spec.profile === 'luxury' ? 0.35 : spec.profile === 'sport' ? 0.2 : 0.42
+  for (const sx of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.26, 0.09), darkMat)
+    pillar.position.set(sx * (W / 2 - 0.16), surfaceY(cabPts, bPillarZ) - 0.10, bPillarZ * scale)
+    g.add(pillar)
+  }
+
+  /* ④ 前脸格栅 + 日行灯（按车型给不同造型） */
+  const noseZ = pts[0][0] * scale - 0.04
+  const noseY = surfaceY(pts, pts[0][0] + 0.12) - 0.08
+  if (spec.profile === 'luxury') {
+    /* 迈巴赫：竖条镀铬格栅 */
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(W * 0.62, 0.30, 0.07), chromeMat)
+    frame.position.set(0, noseY, noseZ); g.add(frame)
+    for (let i = -3; i <= 3; i++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.28, 0.09), darkMat)
+      bar.position.set(i * W * 0.082, noseY, noseZ - 0.02); g.add(bar)
+    }
+    const badge = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), chromeMat)
+    badge.position.set(0, noseY + 0.34, noseZ - 0.02); g.add(badge)
+  } else if (spec.profile === 'sport') {
+    /* 保时捷：低位横条进气 + 圆形大灯 */
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(W * 0.70, 0.16, 0.06), darkMat)
+    grille.position.set(0, noseY - 0.06, noseZ); g.add(grille)
+  } else {
+    /* 肌肉车 / SU7：大嘴梯形进气 */
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(W * 0.66, 0.20, 0.06), darkMat)
+    mouth.position.set(0, noseY - 0.05, noseZ); g.add(mouth)
+    for (const sx of [-1, 1]) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.09), chromeMat)
+      blade.position.set(sx * W * 0.18, noseY - 0.05, noseZ - 0.02); g.add(blade)
+    }
+  }
+
+  /* ⑤ 灯组：迈巴赫矩阵LED / 保时捷圆灯 / 肌肉车条灯 / SU7 水滴灯 */
+  const headMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf2f6ff, emissive: 0xbcd8ff, emissiveIntensity: 1.4,
+    metalness: 0.3, roughness: 0.1, clearcoat: 1,
+  })
+  const drlMat = new THREE.MeshBasicMaterial({ color: 0xd8ecff })
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - 0.26)
+    if (spec.profile === 'sport') {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), headMat)
+      lamp.scale.set(1, 0.85, 0.5)
+      lamp.position.set(x, noseY + 0.14, noseZ - 0.03); g.add(lamp)
+    } else if (spec.profile === 'fastback') {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.07, 0.06), drlMat)
+      lamp.position.set(x, noseY + 0.16, noseZ - 0.02)
+      lamp.rotation.z = sx * 0.18; g.add(lamp)
+    } else {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.07), headMat)
+      lamp.position.set(x, noseY + 0.12, noseZ - 0.02); g.add(lamp)
+      const drl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.025, 0.08), drlMat)
+      drl.position.set(x, noseY + 0.20, noseZ - 0.04); g.add(drl)
+    }
+  }
+
+  /* ⑥ 尾灯：贯穿式（SU7/迈巴赫）或分体式（肌肉/保时捷） */
+  const tailMat = new THREE.MeshPhysicalMaterial({
+    color: 0xff2a1a, emissive: 0xff1a0a, emissiveIntensity: 1.8,
+    metalness: 0.2, roughness: 0.15, clearcoat: 1,
+  })
+  const tailZ = pts[pts.length - 1][0] * scale + 0.03
+  const tailY = surfaceY(pts, pts[pts.length - 1][0] - 0.15) - 0.06
+  if (spec.profile === 'fastback' || spec.profile === 'luxury') {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(W - 0.30, 0.075, 0.06), tailMat)
+    bar.position.set(0, tailY, tailZ); g.add(bar)
+  } else for (const sx of [-1, 1]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.06), tailMat)
+    lamp.position.set(sx * (W / 2 - 0.30), tailY, tailZ); g.add(lamp)
+  }
+
+  /* ⑦ 引擎盖拉条纹（大黄蜂双黑条 / 野马双白条） */
   if (spec.stripe !== undefined) {
-    const sm = new THREE.MeshStandardMaterial({ color: spec.stripe, metalness: 0.5, roughness: 0.4 })
-    for (const [x0, x1] of [[-2.2, -0.8], [-0.4, 1.1], [1.4, 2.2]]) {
-      const xm = ((x0 + x1) / 2) * scale, w = (x1 - x0) * scale, y = topY(pts, (x0 + x1) / 2) + 0.02
-      for (const off of [-0.24, 0.24]) {
-        const st = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, w), sm)
-        st.position.set(off * (spec.wide / 1.9), y, xm)
-        g.add(st)
-      }
+    const sm = new THREE.MeshStandardMaterial({ color: spec.stripe, metalness: 0.35, roughness: 0.35 })
+    const x0 = pts[0][0] + 0.35, x1 = cabPts[0][0] - 0.08
+    const mid = (x0 + x1) / 2, len = x1 - x0
+    for (const sx of [-1, 1]) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.02, len * scale), sm)
+      st.position.set(sx * W * 0.17, surfaceY(pts, mid) + 0.015, mid * scale)
+      st.rotation.x = -Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]) * 0.4
+      g.add(st)
     }
   }
-  /* 车轮 */
+
+  /* ⑧ 车轮：轮胎 + 多辐轮毂 + 刹车卡钳，放在轮拱里 */
   const wheels: THREE.Group[] = []
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x101014, roughness: 0.9 })
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc8, metalness: 0.95, roughness: 0.2 })
-  const wz = spec.len * 0.31
-  for (const sx of [-(spec.wide / 2 - 0.14), spec.wide / 2 - 0.14]) {
-    for (const sz of [-wz, wz]) {
-      const wg = new THREE.Group()
-      wg.position.set(sx, 0.34, sz * scale)
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14), tireMat)
-      tire.rotation.z = Math.PI / 2
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 10), rimMat)
-      rim.rotation.z = Math.PI / 2
-      wg.add(tire, rim)
-      g.add(wg); wheels.push(wg)
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0e0e12, roughness: 0.92 })
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xaeb6c4, metalness: 1, roughness: 0.22, envMapIntensity: 1.8 })
+  const caliperMat = new THREE.MeshStandardMaterial({ color: 0xd23b2e, metalness: 0.3, roughness: 0.5 })
+  for (const sx of [-1, 1]) for (const sz of [-wheelZ, wheelZ]) {
+    const wg = new THREE.Group()
+    wg.position.set(sx * (W / 2 - 0.10), wheelR, sz * scale)
+    /* 轮胎 */
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, 0.26, 20), tireMat)
+    tire.rotation.z = Math.PI / 2; wg.add(tire)
+    /* 轮毂盘 */
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * 0.66, wheelR * 0.66, 0.27, 20), rimMat)
+    disc.rotation.z = Math.PI / 2; wg.add(disc)
+    /* 5 辐 Y 型轮辐 */
+    for (let i = 0; i < 5; i++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.055, wheelR * 0.52), rimMat)
+      spoke.rotation.x = i * Math.PI * 2 / 5
+      spoke.position.set(sx * 0.015, 0, 0)
+      wg.add(spoke)
     }
+    /* 中心盖 */
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), chromeMat)
+    hub.position.x = sx * 0.14; wg.add(hub)
+    /* 刹车卡钳（后轮省掉，减面数） */
+    if (sz < 0) {
+      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 0.09), caliperMat)
+      cal.position.set(sx * 0.02, wheelR * 0.34, 0); wg.add(cal)
+    }
+    g.add(wg); wheels.push(wg)
   }
-  /* 车灯 */
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff2b0, emissiveIntensity: 1.6 })
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2014, emissiveIntensity: 1.8 })
-  for (const off of [-(spec.wide / 2 - 0.3), spec.wide / 2 - 0.3]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.08), headMat)
-    hl.position.set(off, topY(pts, pts[0][0] + 0.3) - 0.02, pts[0][0] * scale + 0.06)
-    g.add(hl)
+
+  /* ⑨ 后视镜 + 门把手 */
+  for (const sx of [-1, 1]) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.12), paintMat)
+    mirror.position.set(sx * (W / 2 + 0.05), surfaceY(cabPts, cabPts[0][0] + 0.12) - 0.02, (cabPts[0][0] + 0.05) * scale)
+    g.add(mirror)
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.025, 0.16), chromeMat)
+    handle.position.set(sx * (W / 2 + 0.005), 0.60, 0.05 * scale)
+    g.add(handle)
   }
-  const tl = new THREE.Mesh(new THREE.BoxGeometry(spec.wide - 0.4, 0.09, 0.06), tailMat)
-  tl.position.set(0, topY(pts, pts[pts.length - 1][0] - 0.2) - 0.05, pts[pts.length - 1][0] * scale - 0.06)
-  g.add(tl)
-  /* 尾翼 */
+
+  /* ⑩ 尾翼（肌肉车/保时捷；SU7 用鸭尾） */
   if (spec.spoiler) {
-    const wm = new THREE.MeshStandardMaterial({ color: 0x14141a, metalness: 0.6, roughness: 0.4 })
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(spec.wide - 0.3, 0.05, 0.3), wm)
-    const wy = topY(pts, pts[pts.length - 1][0] - 0.15) + 0.14
-    wing.position.set(0, wy, pts[pts.length - 1][0] * scale - 0.18)
-    for (const off of [-(spec.wide / 2 - 0.4), spec.wide / 2 - 0.4]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.08), wm)
-      post.position.set(off, wy - 0.08, pts[pts.length - 1][0] * scale - 0.18)
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(W - 0.18, 0.055, 0.34), darkMat)
+    const wy = surfaceY(pts, pts[pts.length - 1][0] - 0.2) + 0.16
+    wing.position.set(0, wy, (pts[pts.length - 1][0] - 0.2) * scale)
+    g.add(wing)
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.15, 0.09), darkMat)
+      post.position.set(sx * (W / 2 - 0.30), wy - 0.09, (pts[pts.length - 1][0] - 0.2) * scale)
       g.add(post)
     }
-    g.add(wing)
+  } else if (spec.profile === 'fastback') {
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(W - 0.22, 0.045, 0.16), paintMat)
+    lip.position.set(0, surfaceY(pts, pts[pts.length - 1][0] - 0.3) + 0.03, (pts[pts.length - 1][0] - 0.3) * scale)
+    lip.rotation.x = -0.18; g.add(lip)
   }
-  /* 氮气尾焰 */
+
+  /* ⑪ 排气管 */
+  if (spec.profile === 'muscle' || spec.profile === 'sport') for (const sx of [-1, 1]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.16, 10), chromeMat)
+    pipe.rotation.x = Math.PI / 2
+    pipe.position.set(sx * 0.42, 0.25, tailZ + 0.06); g.add(pipe)
+  }
+
+  /* ⑫ 氮气尾焰 */
   const flames: THREE.Mesh[] = []
-  for (const off of [-0.5, 0.5]) {
+  for (const off of [-0.52, 0.52]) {
     const fl = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 0.9, 8),
-      new THREE.MeshBasicMaterial({ color: 0x66d8ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.ConeGeometry(0.13, 1.0, 10),
+      new THREE.MeshBasicMaterial({ color: 0x66d8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
     )
     fl.rotation.x = Math.PI / 2
-    fl.position.set(off, 0.34, pts[pts.length - 1][0] * scale + 0.5)
+    fl.position.set(off, 0.34, tailZ + 0.55)
     fl.visible = false
     g.add(fl); flames.push(fl)
   }
@@ -564,8 +732,9 @@ export default function Racer3D() {
         st.shake = Math.max(0, st.shake - dt * 1.8)
         const shk = st.shake
         if (st.cam === 0) {
-          camera.position.set(st.px * 0.55 + (Math.random() - 0.5) * shk, 3.2, 8.8)
-          camera.lookAt(st.px * 0.4, 1.0, -26)
+          /* 第三人称：贴近车尾，让车身细节占画面主体（地平线追尾视角） */
+          camera.position.set(st.px * 0.42 + (Math.random() - 0.5) * shk, 1.95, 5.6)
+          camera.lookAt(st.px * 0.28, 0.92, -22)
         } else if (st.cam === 1) {
           P.g.visible = false
           camera.position.set(st.px + (Math.random() - 0.5) * shk, 1.5, 1.0)
@@ -602,8 +771,8 @@ export default function Racer3D() {
         player.g.visible = true
         player.g.position.set(0, 0, 4)
         player.g.rotation.y = Math.sin(t * 0.5) * 0.7 + 0.4
-        camera.position.set(4.6, 2.6, 10.5)
-        camera.lookAt(0, 0.7, 3)
+        camera.position.set(3.4, 1.85, 7.8)
+        camera.lookAt(0, 0.65, 3)
         camera.fov = 55
         camera.updateProjectionMatrix()
       }
@@ -640,10 +809,15 @@ export default function Racer3D() {
   })
   const go = (id: string) => { setCarId(id); window.__rcSelect?.(id) }
   const toGarage = () => { window.__rcReset?.(); setScreen('select') }
+  const hudCar = CARS.find((c) => c.id === carId) ?? CARS[1]
 
   return (
     <div className="racer3d">
       <div className="gm-hud">
+        <span className="rc-hud-car">
+          <img src={`${import.meta.env.BASE_URL}${hudCar.img}`} alt={hudCar.name} />
+          <b>{hudCar.name}</b>
+        </span>
         <span>里程 <b className="mono">{hud.dist} m</b></span>
         <span>💰 <b className="mono">{hud.coins}</b></span>
         <span className="rc-speed"><b className="mono">{hud.speed}</b> km/h</span>
