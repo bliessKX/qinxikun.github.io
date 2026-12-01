@@ -1,10 +1,16 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import type { ComponentType, LazyExoticComponent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useRise } from '../App'
 
 /* /games 游戏大厅：每款游戏独立懒加载 chunk，
  * Phaser / Matter / Three 三大引擎只在玩对应游戏时才下发。 */
+
+export interface GameMap {
+  id: string
+  name: string
+  desc: string
+}
 
 export interface GameMeta {
   id: string
@@ -17,6 +23,10 @@ export interface GameMeta {
   embed?: string
   /** 标记为开源精选（来自 sausi-7/games，MIT） */
   open?: boolean
+  /** 内嵌游戏的多地图选择（通过 URL query 传给被嵌入页面） */
+  maps?: GameMap[]
+  /** 自定义来源说明，替代开源精选的默认文案 */
+  credit?: string
 }
 
 export const GAMES: GameMeta[] = [
@@ -32,7 +42,11 @@ export const GAMES: GameMeta[] = [
   { id: 'stack3d', name: '3D 物理叠塔', desc: '吊臂来回摆动，看准时机放下方块；落点偏移的部分被真实刚体切成碎块掉落，塔越叠越窄，考验手稳。', stack: 'Rapier + Three.js', cat: '物理', glyph: '🗼' },
   { id: 'runner3d', name: '数据流跑酷', desc: '3D 无尽跑酷：在三条数据轨道间左右切换，躲避迎面而来的防火墙方块，越跑越快。', stack: 'Three.js', cat: '3D', glyph: '◱' },
   { id: 'racer3d', name: '3D 赛车', desc: '地平线之夜：草坡河流环绕赛道，驶出路面即报废，撞车累积车损超 80% 车辆报废，氮气罐与漂移充能。', stack: 'Three.js', cat: '3D', glyph: '🏎️' },
-  { id: 'cs3d', name: 'cs模拟', desc: '第一人称潜入射击：雨夜港区、沙漠小镇、海上货轮三张地图，切断三处通信中继、躲开守卫增援、抵达撤离点，按耗时与命中率评出 S/A/B/C 行动评级。', stack: 'Three.js', cat: '3D', glyph: '🎯' },
+  { id: 'cs3d', embed: 'cs3d', name: 'cs模拟', desc: '第一人称潜入射击（几猫国产3A内核）：潜入目标区域，切断三处通信中继，躲开机械守卫增援，抵达撤离点，按耗时与命中率评出行动评级。三张地图可切换。', stack: 'Three.js · 单文件 3D', cat: '3D', glyph: '🎯', credit: '几猫国产3A大作（jimao-3a）原生内核 · 注入式扩展地图', maps: [
+    { id: 'port', name: '雨夜港区', desc: '原生主地图：码头堆场、仓库与龙门吊下的夜战，四号泊位撤离艇接应。' },
+    { id: 'desert', name: '沙漠小镇', desc: '正午烈日下的土坯房小镇、加油棚与集市货堆，撤离车在镇口待命。' },
+    { id: 'ship', name: '海上货轮', desc: '黄昏海面：一艘被劫持的远洋货轮，在集装箱堆、驾驶台与桅杆之间潜入。' },
+  ] },
   { id: 'balloon', name: '体感打气球', desc: '打开摄像头，用头部的移动控制飞针去顶飘起来的气球；没有摄像头时手指滑动同样能玩。', stack: 'MediaPipe + Canvas', cat: '体感', glyph: '◎' },
   /* ---- 开源精选（sausi-7/games，MIT License，iframe 原样内嵌） ---- */
   { id: 'og-pacman', embed: 'pacman', open: true, name: '吃豆人', desc: '经典街机：在迷宫里吃掉全部豆子，躲开四只幽灵，吃到能量豆可以反杀。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🟡' },
@@ -66,8 +80,42 @@ const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
   stack3d: lazy(() => import('../games/stack3d')),
   runner3d: lazy(() => import('../games/runner3d')),
   racer3d: lazy(() => import('../games/racer3d')),
-  cs3d: lazy(() => import('../games/cs3d')),
   balloon: lazy(() => import('../games/balloon')),
+}
+
+/** 内嵌式游戏：可选带多地图选择，地图通过 URL query 传给被嵌入页面 */
+function EmbedGame({ meta }: { meta: GameMeta }) {
+  const [map, setMap] = useState(meta.maps?.[0]?.id ?? '')
+  const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
+  const src = meta.maps ? `${base}?map=${map}` : base
+  return (
+    <>
+      {meta.maps && (
+        <div className="cs-maps">
+          {meta.maps.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={'cs-map' + (m.id === map ? ' on' : '')}
+              onClick={() => setMap(m.id)}
+              aria-pressed={m.id === map}>
+              <b>{m.name}</b>
+              <span>{m.desc}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={meta.maps ? 'cs-frame' : 'og-frame'}>
+        <iframe
+          key={map}
+          src={src}
+          title={meta.name}
+          loading="lazy"
+          allow="pointer-lock; fullscreen; gamepad; autoplay"
+          allowFullScreen />
+      </div>
+    </>
+  )
 }
 
 function GameShell() {
@@ -96,15 +144,11 @@ function GameShell() {
     return (
       <div className="page game-page">
         {head}
-        <div className="og-frame">
-          <iframe
-            src={`${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`}
-            title={meta.name}
-            loading="lazy"
-            allowFullScreen />
-        </div>
+        <EmbedGame meta={meta} />
         <p className="og-credit mono">
-          开源游戏 · 来自 <a href="https://github.com/sausi-7/games" target="_blank" rel="noreferrer">sausi-7/games</a>（MIT License），原样内嵌运行
+          {meta.credit || (
+            <>开源游戏 · 来自 <a href="https://github.com/sausi-7/games" target="_blank" rel="noreferrer">sausi-7/games</a>（MIT License），原样内嵌运行</>
+          )}
         </p>
       </div>
     )
