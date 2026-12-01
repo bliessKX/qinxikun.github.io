@@ -2236,3 +2236,113 @@ button { font-family: inherit; cursor: pointer; }
 .rc-hud-car img { width: 42px; height: 26px; object-fit: cover; border: 1px solid var(--amber); border-radius: 3px; }
 .rc-hud-car b { font-size: 11px; color: var(--amber); white-space: nowrap; }
 @media (max-width: 620px) { .rc-hud-car b { display: none; } }
+
+/* ---- cs模拟 · 第一人称潜入射击 ---- */
+.cs3d { position: relative; }
+.cs3d .runner-host { border-radius: var(--radius); overflow: hidden; }
+.cs3d .cs-host { height: 480px; }
+.cs-host canvas { display: block; width: 100% !important; touch-action: none; cursor: crosshair; }
+
+/* HUD */
+.cs-alert {
+  color: #ff5a48; font-weight: 800; font-size: 12.5px; letter-spacing: .14em;
+  animation: rcBlink .5s steps(2) infinite;
+}
+.cs-obj {
+  display: flex; align-items: center; gap: 9px; max-width: 860px; margin: 8px auto 0;
+  font-size: 12.5px; color: var(--amber); letter-spacing: .04em;
+}
+.cs-obj-text { flex: 1; min-width: 0; }
+.cs-compass {
+  position: relative; display: inline-grid; place-items: center;
+  width: 26px; height: 26px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--line); background: var(--cell-bg);
+}
+.cs-compass i {
+  display: block; font-style: normal; font-size: 11px; line-height: 1;
+  color: var(--amber); transform-origin: 50% 50%;
+}
+
+/* 准星 */
+.cs-crosshair {
+  position: absolute; z-index: 6; left: 50%; top: 50%; width: 26px; height: 26px;
+  transform: translate(-50%, -50%); pointer-events: none;
+}
+.cs-crosshair i {
+  position: absolute; background: rgba(255, 255, 255, .82); box-shadow: 0 0 3px rgba(0, 0, 0, .8);
+}
+.cs-crosshair i:nth-child(1) { left: 50%; top: 0; width: 1.5px; height: 8px; margin-left: -.75px; }
+.cs-crosshair i:nth-child(2) { left: 50%; bottom: 0; width: 1.5px; height: 8px; margin-left: -.75px; }
+.cs-crosshair i:nth-child(3) { top: 50%; left: 0; height: 1.5px; width: 8px; margin-top: -.75px; }
+.cs-crosshair i:nth-child(4) { top: 50%; right: 0; height: 1.5px; width: 8px; margin-top: -.75px; }
+.cs-hitmark {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%);
+  font-size: 20px; font-weight: 800; color: #ff5a48; line-height: 1;
+  text-shadow: 0 0 6px rgba(0, 0, 0, .9);
+}
+
+/* 交互提示 */
+.cs-prompt {
+  position: absolute; z-index: 6; left: 50%; top: 58%; transform: translateX(-50%);
+  padding: 6px 16px; border-radius: 6px; font-size: 13px; letter-spacing: .06em;
+  color: #0b0e14; background: var(--amber); pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
+}
+
+/* 触屏按键 */
+.cs-touch { display: none; gap: 8px; flex-wrap: wrap; max-width: 860px; margin: 10px auto 0; }
+.cs-btn {
+  min-width: 58px; height: 52px; padding: 0 12px; border-radius: 12px;
+  border: 1.5px solid var(--line); background: var(--cell-bg); color: var(--ink);
+  font-size: 14px; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.cs-btn:active { border-color: var(--amber); color: var(--amber); }
+.cs-fire { background: rgba(224, 80, 58, .18); border-color: #e0503a; color: #ff8f7a; }
+.cs-fire:active { background: rgba(224, 80, 58, .4); color: #fff; }
+@media (pointer: coarse) {
+  .cs-touch { display: flex; }
+  .cs3d .cs-host { height: min(480px, 56vh); }
+}
+
+/* 地图选择 / 结算面板 */
+.cs-mask {
+  inset: 0; z-index: 8; overflow-y: auto;
+  background: linear-gradient(180deg, rgba(8, 11, 18, .8), rgba(8, 11, 18, .94));
+  backdrop-filter: blur(5px);
+}
+.cs-select { width: 100%; max-width: 940px; margin: 0 auto; padding: 20px 16px 24px; }
+.cs-title { font-size: 15px; letter-spacing: .22em; color: var(--amber); text-align: center; margin-bottom: 10px; }
+.cs-lead { font-size: 13px; line-height: 1.8; color: var(--muted); text-align: center; margin: 0 auto 18px; max-width: 620px; }
+.cs-map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+.cs-map-card {
+  position: relative; display: block; width: 100%; text-align: left; padding: 15px 15px 40px;
+  background: var(--cell-bg); border: 1.5px solid var(--line); border-radius: 12px;
+  cursor: pointer; transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.cs-map-card:hover { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber) inset, 0 8px 22px rgba(0, 0, 0, .45); transform: translateY(-2px); }
+.cs-map-name { font-size: 17px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.cs-map-brief { font-size: 12.5px; line-height: 1.75; color: var(--muted); }
+.cs-map-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 11px; }
+.cs-map-go { position: absolute; left: 15px; bottom: 13px; font-size: 11.5px; letter-spacing: .12em; color: var(--amber); }
+.cs-keys { margin-top: 18px; font-size: 11.5px; line-height: 1.9; color: var(--muted); text-align: center; }
+.cs-credit { margin-top: 8px; font-size: 11px; color: var(--muted); text-align: center; }
+.cs-credit a { color: var(--cyan); }
+
+/* 结算 */
+.cs-over { width: 100%; max-width: 520px; margin: 0 auto; padding: 20px 16px; text-align: center; }
+.cs-rank {
+  font-size: 62px; font-weight: 900; line-height: 1; letter-spacing: .04em;
+  color: var(--amber); text-shadow: 0 0 26px rgba(240, 168, 50, .4);
+}
+.cs-rank.rank-S { color: #ffd76a; text-shadow: 0 0 30px rgba(255, 215, 106, .6); }
+.cs-rank.rank-A { color: #4ad8a0; text-shadow: 0 0 26px rgba(74, 216, 160, .45); }
+.cs-rank.rank-B { color: var(--cyan); }
+.cs-rank.rank-C { color: var(--sky); }
+.cs-rank.rank-F { color: #ff5a48; text-shadow: 0 0 26px rgba(224, 80, 58, .5); }
+.cs-over-title { font-size: 19px; font-weight: 700; color: var(--ink); margin: 12px 0 8px; }
+.cs-score { margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.cs-score b { color: var(--amber); font-size: 15px; }
+@media (max-width: 640px) {
+  .cs-rank { font-size: 50px; }
+  .cs3d .cs-host { height: min(400px, 48vh); }
+}

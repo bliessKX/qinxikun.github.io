@@ -32,6 +32,7 @@ export const GAMES: GameMeta[] = [
   { id: 'stack3d', name: '3D 物理叠塔', desc: '吊臂来回摆动，看准时机放下方块；落点偏移的部分被真实刚体切成碎块掉落，塔越叠越窄，考验手稳。', stack: 'Rapier + Three.js', cat: '物理', glyph: '🗼' },
   { id: 'runner3d', name: '数据流跑酷', desc: '3D 无尽跑酷：在三条数据轨道间左右切换，躲避迎面而来的防火墙方块，越跑越快。', stack: 'Three.js', cat: '3D', glyph: '◱' },
   { id: 'racer3d', name: '3D 赛车', desc: '地平线之夜：草坡河流环绕赛道，驶出路面即报废，撞车累积车损超 80% 车辆报废，氮气罐与漂移充能。', stack: 'Three.js', cat: '3D', glyph: '🏎️' },
+  { id: 'cs3d', name: 'cs模拟', desc: '第一人称潜入射击：雨夜港区、沙漠小镇、海上货轮三张地图，切断三处通信中继、躲开守卫增援、抵达撤离点，按耗时与命中率评出 S/A/B/C 行动评级。', stack: 'Three.js', cat: '3D', glyph: '🎯' },
   { id: 'balloon', name: '体感打气球', desc: '打开摄像头，用头部的移动控制飞针去顶飘起来的气球；没有摄像头时手指滑动同样能玩。', stack: 'MediaPipe + Canvas', cat: '体感', glyph: '◎' },
   /* ---- 开源精选（sausi-7/games，MIT License，iframe 原样内嵌） ---- */
   { id: 'og-pacman', embed: 'pacman', open: true, name: '吃豆人', desc: '经典街机：在迷宫里吃掉全部豆子，躲开四只幽灵，吃到能量豆可以反杀。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🟡' },
@@ -65,6 +66,7 @@ const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
   stack3d: lazy(() => import('../games/stack3d')),
   runner3d: lazy(() => import('../games/runner3d')),
   racer3d: lazy(() => import('../games/racer3d')),
+  cs3d: lazy(() => import('../games/cs3d')),
   balloon: lazy(() => import('../games/balloon')),
 }
 
