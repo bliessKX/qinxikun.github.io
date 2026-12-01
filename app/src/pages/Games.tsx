@@ -26,7 +26,7 @@ export const GAMES: GameMeta[] = [
   { id: 'snake', name: '贪吃蛇', desc: '经典贪吃蛇：方向键或滑动屏幕转向，吃苹果变长提速，撞墙咬尾即止。', stack: 'Canvas 2D', cat: '逻辑', glyph: '🐍' },
   { id: 'g2048', name: '2048', desc: '滑动合并数字，相同数字相遇翻倍，合成 2048 即胜利，还能继续冲分。', stack: 'Canvas 2D', cat: '逻辑', glyph: '🔢' },
   { id: 'mines', name: '扫雷', desc: '9×9 十颗雷：点按翻开、长按或右键插旗，首击必安全，计时挑战最快排雷。', stack: 'Canvas 2D', cat: '逻辑', glyph: '💣' },
-  { id: 'platformer', name: '平台跳跃', desc: '横版闯关：奔跑跳跃收集金币、躲开尖刺、抵达旗帜，三关难度递进，手机有专属虚拟按键。', stack: 'Phaser 3', cat: '街机', glyph: '🧱' },
+  { id: 'platformer', name: '平台跳跃', desc: '横版闯关：99 关程序化生成，平台越来越窄、跳距越来越极限，进度自动保存下次接着玩；收集金币、躲开尖刺、抵达旗帜。手机有专属虚拟按键。', stack: 'Phaser 3', cat: '街机', glyph: '🧱' },
   { id: 'shooter', name: '星河突击', desc: '太空射击：手指按住哪里战机就飞向哪里，按住自动开火，迎击俯冲敌机编队。', stack: 'Phaser 3', cat: '街机', glyph: '▲' },
   { id: 'slingshot', name: '弹弓堡垒', desc: '愤怒的小鸟式物理弹射：拉开弹弓轰塌木架，把据守的目标全部击落，三关难度递进。', stack: 'Matter.js', cat: '物理', glyph: '➤' },
   { id: 'stack3d', name: '3D 物理叠塔', desc: '吊臂来回摆动，看准时机放下方块；落点偏移的部分被真实刚体切成碎块掉落，塔越叠越窄，考验手稳。', stack: 'Rapier + Three.js', cat: '物理', glyph: '🗼' },

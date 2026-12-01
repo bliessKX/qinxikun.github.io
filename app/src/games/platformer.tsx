@@ -1,40 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as RPointerEvent } from 'react'
 import Phaser from 'phaser'
+import { buildLevel, LEVEL_COUNT, WORLD_H, type Level } from './platformerLevels'
 
-/* 平台跳跃 —— Phaser 3 横版闯关。
+/* 平台跳跃 —— Phaser 3 横版闯关，99 关程序化生成。
  * 全部贴图运行时 Graphics 生成，零静态资源。
  * 方向键/WASD 移动，空格/↑ 跳；触屏：左右按钮移动、点按右侧跳。
- * 收金币加分，踩尖刺损命，到达旗帜过关（3 关，逐渐加长）。 */
+ * 收金币加分，踩尖刺/坠落损命，抵达旗帜过关；进度自动保存，下次接着玩。 */
 
-const W = 720, H = 420
+const W = 720, H = WORLD_H
+const LS_KEY = 'platformer.progress.v2'
 
-const LEVELS: Array<{ plats: Array<[number, number, number]>, coins: Array<[number, number]>, spikes: Array<[number, number]>, flag: [number, number] }> = [
-  {
-    plats: [[0, 360, 240], [300, 320, 130], [490, 280, 140], [660, 220, 120]],
-    coins: [[330, 280], [380, 280], [520, 240], [560, 240], [690, 180]],
-    spikes: [[240, 384], [430, 384], [620, 384]],
-    flag: [700, 170],
-  },
-  {
-    plats: [[0, 360, 160], [220, 300, 100], [380, 240, 100], [540, 300, 90], [660, 200, 110]],
-    coins: [[250, 260], [410, 200], [450, 200], [570, 260], [690, 160]],
-    spikes: [[180, 384], [340, 384], [500, 384], [620, 384]],
-    flag: [710, 150],
-  },
-  {
-    plats: [[0, 360, 120], [180, 320, 80], [320, 270, 70], [450, 220, 70], [580, 270, 70], [690, 200, 90]],
-    coins: [[210, 280], [350, 230], [480, 180], [610, 230], [720, 160]],
-    spikes: [[140, 384], [280, 384], [400, 384], [520, 384], [640, 384]],
-    flag: [730, 150],
-  },
-]
+function readProgress(): number {
+  try {
+    const raw = localStorage.getItem(LS_KEY)
+    const n = raw ? parseInt(raw, 10) : 0
+    return Number.isFinite(n) ? Math.min(LEVEL_COUNT - 1, Math.max(0, n)) : 0
+  } catch (e) { return 0 }
+}
+function saveProgress(idx: number) {
+  try { localStorage.setItem(LS_KEY, String(idx)) } catch (e) { /* 隐私模式：本次仍可通关 */ }
+}
 
 /* React ↔ Phaser 桥 */
 const bridge = {
   onScore: (_s: number) => {},
   onLevel: (_l: number) => {},
   onLives: (_l: number) => {},
+  onProgress: (_p: number) => {},
   onWin: () => {},
   onDead: () => {},
 }
@@ -46,6 +39,7 @@ class PlatformerScene extends Phaser.Scene {
   spikes!: Phaser.Physics.Arcade.StaticGroup
   flagBox!: Phaser.Physics.Arcade.StaticGroup
   colliders: Phaser.Physics.Arcade.Collider[] = []
+  current!: Level
   level = 0
   score = 0
   lives = 3
@@ -54,10 +48,13 @@ class PlatformerScene extends Phaser.Scene {
   touchJump = false
   jumpCd = 0
   hurtCd = 0
+  passing = false
+  lastProgress = -1
 
   constructor() { super('platformer') }
 
   makeTextures() {
+    if (this.textures.exists('brick')) return // restart 不重复生成同名纹理
     const g = this.add.graphics()
     /* 砖块平台 */
     g.fillStyle(0x2a4260, 1); g.fillRect(0, 0, 32, 16)
@@ -88,7 +85,14 @@ class PlatformerScene extends Phaser.Scene {
 
   loadLevel(idx: number) {
     this.level = idx
-    const L = LEVELS[idx]
+    const L = buildLevel(idx)
+    this.current = L
+    saveProgress(idx)
+    /* 关卡可长于视口：扩展物理世界并让相机水平跟随 */
+    this.physics.world.setBounds(0, 0, L.width, H)
+    this.cameras.main.setBounds(0, 0, L.width, H)
+    this.cameras.main.startFollow(this.player, false, 0.12, 0)
+    this.player.setCollideWorldBounds(true)
     /* 先移除上一关注册的碰撞/重叠，否则每过一关就叠加一套，玩家会被多次处理而卡住 */
     this.colliders.forEach((c) => c.destroy())
     this.colliders = []
@@ -116,19 +120,29 @@ class PlatformerScene extends Phaser.Scene {
     }))
     this.colliders.push(this.physics.add.overlap(this.player, this.spikes, () => this.hurt()))
     this.colliders.push(this.physics.add.overlap(this.player, this.flagBox, () => this.pass()))
+    this.lastProgress = -1
     bridge.onLevel(idx + 1)
+    bridge.onProgress(0)
   }
 
   create() {
     this.makeTextures()
+    /* scene.restart() 复用同一实例，类字段不会自动归零，这里显式重置 */
     this.score = 0; this.lives = 3
+    this.jumpCd = 0; this.hurtCd = 0; this.passing = false
+    this.touchLeft = false; this.touchRight = false; this.touchJump = false
+    this.colliders = []
+    this.plats = this.physics.add.staticGroup()
+    this.coins = this.physics.add.staticGroup()
+    this.spikes = this.physics.add.staticGroup()
+    this.flagBox = this.physics.add.staticGroup()
     bridge.onScore(0); bridge.onLives(3)
 
     this.player = this.physics.add.sprite(40, 320, 'hero')
     this.player.setCollideWorldBounds(true)
     this.player.setGravityY(900)
 
-    this.loadLevel(0)
+    this.loadLevel(readProgress())
 
     const kb = this.input.keyboard!
     kb.on('keydown-SPACE', () => this.tryJump())
@@ -163,15 +177,20 @@ class PlatformerScene extends Phaser.Scene {
     this.player.setPosition(40, 320).setVelocity(0, 0)
   }
 
-  passing = false
   pass() {
     if (this.passing) return
     this.passing = true
     /* 延迟到下一帧再重建关卡：overlap 回调里直接销毁物理对象会打断引擎迭代 */
     this.time.delayedCall(0, () => {
-      if (this.level >= LEVELS.length - 1) { bridge.onWin(); this.scene.restart(); return }
+      if (this.level >= LEVEL_COUNT - 1) {
+        saveProgress(0) // 全通后下次从头挑战
+        bridge.onWin()
+        this.scene.restart()
+        return
+      }
       this.loadLevel(this.level + 1)
       this.player.setPosition(40, 320).setVelocity(0, 0)
+      this.cameras.main.centerOn(0, H / 2)
       this.passing = false
     })
   }
@@ -186,6 +205,9 @@ class PlatformerScene extends Phaser.Scene {
     if (this.touchJump || kb.addKey('SPACE').isDown || kb.addKey('UP').isDown || kb.addKey('W').isDown) this.tryJump()
     /* 掉下平台 = 坠落死亡，损命重生（玩家半高12px，贴世界底边时 y≈408） */
     if (this.player.y > H - 16 && this.lives > 0) this.hurt()
+    /* 长关卡的推进反馈：每变化 1% 才通知一次 React，避免每帧 setState */
+    const pct = Math.round(Math.min(100, Math.max(0, this.player.x / this.current.width * 100)))
+    if (pct !== this.lastProgress) { this.lastProgress = pct; bridge.onProgress(pct) }
   }
 }
 
@@ -194,6 +216,7 @@ export default function Platformer() {
   const [score, setScore] = useState(0)
   const [level, setLevel] = useState(1)
   const [lives, setLives] = useState(3)
+  const [progress, setProgress] = useState(0)
   const [win, setWin] = useState(false)
 
   useEffect(() => {
@@ -201,6 +224,7 @@ export default function Platformer() {
     bridge.onScore = setScore
     bridge.onLevel = setLevel
     bridge.onLives = setLives
+    bridge.onProgress = setProgress
     bridge.onWin = () => setWin(true)
     bridge.onDead = () => setWin(false)
     const game = new Phaser.Game({
@@ -213,6 +237,13 @@ export default function Platformer() {
     ;(window as unknown as Record<string, unknown>).__pfGame = game
     return () => { game.destroy(true) }
   }, [])
+
+  const restart = () => {
+    try { localStorage.removeItem(LS_KEY) } catch (e) { /* 隐私模式忽略 */ }
+    const g = (window as unknown as { __pfGame?: Phaser.Game }).__pfGame
+    g?.scene.getScene('platformer')?.scene.restart()
+    setWin(false); setLevel(1); setLives(3); setProgress(0)
+  }
 
   const hold = (dir: 'l' | 'r' | 'j', down: boolean) => {
     const w = window as unknown as { __pfTouch?: (d: 'l' | 'r' | 'j', b: boolean) => void }
@@ -229,9 +260,11 @@ export default function Platformer() {
     <div className="platformer">
       <div className="gm-hud">
         <span>分数 <b className="mono">{score}</b></span>
-        <span>关卡 <b className="mono">{level}/3</b></span>
+        <span>关卡 <b className="mono">{level}/{LEVEL_COUNT}</b></span>
+        <span className="gm-progress" title="本关推进进度"><i><i style={{ width: `${progress}%` }} /></i><b className="mono">{progress}%</b></span>
         <span>生命 <b className="mono">{'◆'.repeat(Math.max(lives, 0))}</b></span>
-        {win && <span className="gm-chain">🏆 三关全通！</span>}
+        {win && <span className="gm-chain">🏆 {LEVEL_COUNT} 关全通！</span>}
+        <span className="gm-hud-ops"><button type="button" onClick={restart}>从第 1 关重来</button></span>
       </div>
       <div ref={hostRef} className="pf-host" />
       {/* 触屏虚拟键：仅触控设备显示 */}
@@ -242,7 +275,7 @@ export default function Platformer() {
         </div>
         <button type="button" className="pf-btn pf-j" {...padProps('j')} aria-label="跳跃">⬆ 跳</button>
       </div>
-      <p className="game-sub">←→/AD 移动，空格/↑ 跳跃；收集金币、躲开红色尖刺、抵达绿色旗帜过关，共 3 关。手机用屏幕左右键与跳跃键。</p>
+      <p className="game-sub">←→/AD 移动，空格/↑ 跳跃；收集金币、躲开红色尖刺、抵达绿色旗帜过关。共 {LEVEL_COUNT} 关，平台越来越窄、跳距越来越极限，进度自动保存，下次接着玩。手机用屏幕左右键与跳跃键。</p>
     </div>
   )
 }
