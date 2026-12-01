@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { ComponentType, LazyExoticComponent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useRise } from '../App'
@@ -65,6 +65,7 @@ export const GAMES: GameMeta[] = [
   { id: 'og-breakoid', embed: 'breakoid', open: true, name: '打砖块', desc: '街机打砖块：反弹板控制小球清空砖墙，接住掉落道具火力全开。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🕹️' },
   { id: 'og-penalty', embed: 'penalty', open: true, name: '点球大战', desc: '点球对决：选角度力度射门，再切换守门员扑救，五轮定胜负。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '⚽' },
   { id: 'og-bowling', embed: 'bowling', open: true, name: '保龄球', desc: '十瓶保龄球：瞄准、蓄力、旋转一气呵成，全中 STRIKE 的手感最爽。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🎳' },
+  { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> },
 ]
 
 const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
@@ -86,8 +87,36 @@ const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
 /** 内嵌式游戏：可选带多地图选择，地图通过 URL query 传给被嵌入页面 */
 function EmbedGame({ meta }: { meta: GameMeta }) {
   const [map, setMap] = useState(meta.maps?.[0]?.id ?? '')
+  const [fs, setFs] = useState(false)
+  const frameRef = useRef<HTMLIFrameElement>(null)
   const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
   const src = meta.maps ? `${base}?map=${map}` : base
+
+  useEffect(() => {
+    const on = () => setFs(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+
+  const toggleFs = () => {
+    const el = frameRef.current
+    if (!el) return
+    const anyEl = el as HTMLIFrameElement & { webkitRequestFullscreen?: () => void }
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen()
+      } else if (el.requestFullscreen) {
+        void el.requestFullscreen({ navigationUI: 'hide' })
+      } else if (anyEl.webkitRequestFullscreen) {
+        anyEl.webkitRequestFullscreen()
+      } else {
+        window.alert('当前浏览器不支持网页全屏。\n手机上请横屏游玩，或在浏览器菜单里选择「添加到主屏幕」获得全屏体验。')
+      }
+    } catch {
+      window.alert('浏览器拒绝了全屏请求。\n手机上请横屏游玩，或在浏览器菜单里选择「添加到主屏幕」。')
+    }
+  }
+
   return (
     <>
       {meta.maps && (
@@ -105,14 +134,30 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           ))}
         </div>
       )}
-      <div className={meta.maps ? 'cs-frame' : 'og-frame'}>
-        <iframe
-          key={map}
-          src={src}
-          title={meta.name}
-          loading="lazy"
-          allow="pointer-lock; fullscreen; gamepad; autoplay"
-          allowFullScreen />
+      <div className={meta.maps ? 'cs-frame-wrap' : 'og-frame'}>
+        {meta.maps && (
+          <div className="cs-fsbar">
+            <span className="mono">点击画面锁定鼠标后用 WASD 移动、鼠标转向；手机端画面下方有虚拟摇杆</span>
+            <button type="button" className="cs-fsbtn" onClick={toggleFs}>
+              {fs ? '退出全屏' : '⛶ 全屏游玩'}
+            </button>
+          </div>
+        )}
+        <div className={meta.maps ? 'cs-frame' : undefined}>
+          <iframe
+            key={map}
+            ref={frameRef}
+            src={src}
+            title={meta.name}
+            loading="lazy"
+            allow="pointer-lock; fullscreen; gamepad; autoplay"
+            allowFullScreen />
+          {/* 手机竖屏提示：原生游戏在 iframe 内不再自行拦截，由这一层负责引导 */}
+          <div className="cs-rotate" role="note">
+            <b>请横屏游玩</b>
+            <span>横屏后点击画面开始行动；左手拇指推动移动，右手拇指滑动转视角</span>
+          </div>
+        </div>
       </div>
     </>
   )

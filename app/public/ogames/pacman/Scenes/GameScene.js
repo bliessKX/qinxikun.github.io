@@ -22,7 +22,9 @@ class GameScene extends Phaser.Scene {
 
     this.mobile = {
       leftBtn: null, rightBtn: null, upBtn: null, downBtn: null,
-      holdLeft: false, holdRight: false, holdUp: false, holdDown: false
+      holdLeft: false, holdRight: false, holdUp: false, holdDown: false,
+      /* 虚拟摇杆（移动端）：手指按在左下角区域即激活，拖动决定方向 */
+      stick: { active: false, baseX: 0, baseY: 0, knobX: 0, knobY: 0, dirX: 0, dirY: 0 }
     };
   }
 
@@ -42,7 +44,9 @@ class GameScene extends Phaser.Scene {
     this._move = { x: 0, y: 0 };
     this.mobile = {
       leftBtn: null, rightBtn: null, upBtn: null, downBtn: null,
-      holdLeft: false, holdRight: false, holdUp: false, holdDown: false
+      holdLeft: false, holdRight: false, holdUp: false, holdDown: false,
+      /* 虚拟摇杆（移动端）：手指按在左下角区域即激活，拖动决定方向 */
+      stick: { active: false, baseX: 0, baseY: 0, knobX: 0, knobY: 0, dirX: 0, dirY: 0 }
     };
   }
 
@@ -127,6 +131,10 @@ class GameScene extends Phaser.Scene {
     // Input + mobile pad
     if (this.input.keyboard) this.input.keyboard.removeAllKeys(true); // Clear any existing key listeners
     this.cursors = this.input.keyboard.createCursorKeys();
+    /* 电脑端：方向键 + WASD 双套 */
+    this.keys = this.input.keyboard.addKeys({
+      up: 'W', left: 'A', down: 'S', right: 'D'
+    });
     this._createMobilePad();
 
     // UI
@@ -168,12 +176,19 @@ class GameScene extends Phaser.Scene {
       this._ghostData.forEach(g => { if (g.mode === 'frightened') g.mode = 'normal'; });
     }
 
-    // Player movement (4-way)
+    // Player movement (4-way) —— 摇杆优先，其次 WASD / 方向键
     this._move.x = 0; this._move.y = 0;
-    if (this.cursors.left?.isDown || this.mobile.holdLeft)   this._move.x = -1;
-    else if (this.cursors.right?.isDown || this.mobile.holdRight) this._move.x = 1;
-    if (this.cursors.up?.isDown   || this.mobile.holdUp)     this._move.y = -1;
-    else if (this.cursors.down?.isDown || this.mobile.holdDown)   this._move.y = 1;
+    const stick = this.mobile.stick;
+    const k = this.keys || {};
+    if (stick && stick.active && (stick.dirX !== 0 || stick.dirY !== 0)) {
+      if (Math.abs(stick.dirX) > Math.abs(stick.dirY)) this._move.x = stick.dirX > 0 ? 1 : -1;
+      else this._move.y = stick.dirY > 0 ? 1 : -1;
+    } else {
+      if (k.left?.isDown || this.cursors.left?.isDown || this.mobile.holdLeft)   this._move.x = -1;
+      else if (k.right?.isDown || this.cursors.right?.isDown || this.mobile.holdRight) this._move.x = 1;
+      if (k.up?.isDown || this.cursors.up?.isDown || this.mobile.holdUp)     this._move.y = -1;
+      else if (k.down?.isDown || this.cursors.down?.isDown || this.mobile.holdDown)   this._move.y = 1;
+    }
     if (this._move.x !== 0) this._move.y = 0;
 
     const v = this.state.playerSpeed;
@@ -534,29 +549,78 @@ class GameScene extends Phaser.Scene {
   }
 
   // ───────────── Controls ─────────────
+  /* 移动端虚拟摇杆：左下角整块区域都能按下，拖动决定方向，松开回中。
+   * 桌面端不显示（用 WASD / 方向键）。 */
   _createMobilePad() {
-    const y = this.H - 110, leftX = 160, rightX = 490, upX = this.W - 490, downX = this.W - 160;
-    const mk = (x, key, angle = 0) => {
-      const s = this.add.image(x, y, key).setDepth(50).setInteractive({ useHandCursor: true });
-      s.setDisplaySize(112, 112); s.alpha = 0.9; s.angle = angle;
-      s.on('pointerdown', () => { s.setScale(0.95); s.alpha = 1.0; });
-      s.on('pointerup', () => { s.setScale(1.0); s.alpha = 0.9; });
-      s.on('pointerout', () => { s.setScale(1.0); s.alpha = 0.9; });
-      return s;
-    };
-    this.mobile.leftBtn = mk(leftX, 'left', 0);
-    this.mobile.rightBtn = mk(rightX, 'right', 0);
-    this.mobile.upBtn = mk(upX, 'right', -90);
-    this.mobile.downBtn = mk(downX, 'right', 90);
+    const stick = this.mobile.stick;
+    const baseR = 76, knobR = 34;
+    const homeX = 165, homeY = this.H - 145;
+    /* 只有触屏设备才显示摇杆；电脑端用 WASD / 方向键 */
+    const touchDevice = !!(this.sys.game.device && this.sys.game.device.input && this.sys.game.device.input.touch);
 
-    this.mobile.leftBtn.on('pointerdown', () => { this.mobile.holdLeft = true; });
-    this.mobile.leftBtn.on('pointerup', () => { this.mobile.holdLeft = false; });
-    this.mobile.rightBtn.on('pointerdown', () => { this.mobile.holdRight = true; });
-    this.mobile.rightBtn.on('pointerup', () => { this.mobile.holdRight = false; });
-    this.mobile.upBtn.on('pointerdown', () => { this.mobile.holdUp = true; });
-    this.mobile.upBtn.on('pointerup', () => { this.mobile.holdUp = false; });
-    this.mobile.downBtn.on('pointerdown', () => { this.mobile.holdDown = true; });
-    this.mobile.downBtn.on('pointerup', () => { this.mobile.holdDown = false; });
+    let g = null;
+    const draw = () => {
+      if (!g) return;
+      g.clear();
+      g.fillStyle(0xffffff, stick.active ? 0.20 : 0.10);
+      g.fillCircle(stick.baseX, stick.baseY, baseR);
+      g.lineStyle(3, 0xffffff, stick.active ? 0.55 : 0.28);
+      g.strokeCircle(stick.baseX, stick.baseY, baseR);
+      g.fillStyle(0xffffff, stick.active ? 0.62 : 0.34);
+      g.fillCircle(stick.knobX, stick.knobY, knobR);
+      g.lineStyle(3, 0xffffff, stick.active ? 0.9 : 0.5);
+      g.strokeCircle(stick.knobX, stick.knobY, knobR);
+    };
+
+    stick.baseX = homeX; stick.baseY = homeY;
+    stick.knobX = homeX; stick.knobY = homeY;
+
+    const setDir = (dx, dy) => {
+      const len = Math.hypot(dx, dy);
+      if (len < 14) {
+        stick.dirX = 0; stick.dirY = 0;
+        stick.knobX = stick.baseX; stick.knobY = stick.baseY;
+        draw();
+        return;
+      }
+      const nx = dx / len, ny = dy / len;
+      stick.dirX = nx; stick.dirY = ny;
+      const r = Math.min(len, baseR - knobR);
+      stick.knobX = stick.baseX + nx * r;
+      stick.knobY = stick.baseY + ny * r;
+      draw();
+    };
+
+    const release = () => {
+      if (!stick.active) return;
+      stick.active = false;
+      stick.dirX = 0; stick.dirY = 0;
+      stick.knobX = stick.baseX; stick.knobY = stick.baseY;
+      draw();
+    };
+
+    /* 按在左下角摇杆区（含外扩一圈）即激活 */
+    const inZone = (x, y) => x < 420 && y > this.H - 400;
+
+    this.input.on('pointerdown', (p) => {
+      if (stick.active) return;
+      if (!touchDevice && p.pointerType !== 'touch') return;
+      if (!inZone(p.x, p.y)) return;
+      if (!g) g = this.add.graphics().setDepth(49).setScrollFactor(0);
+      stick.active = true;
+      stick.baseX = p.x; stick.baseY = p.y;
+      stick.knobX = p.x; stick.knobY = p.y;
+      draw();
+    });
+    this.input.on('pointermove', (p) => {
+      if (!stick.active) return;
+      setDir(p.x - stick.baseX, p.y - stick.baseY);
+    });
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
+    this.input.on('gameout', release);
+
+    this._stickGraphics = g;
   }
 
   // ───────────── Geometry helpers ─────────────

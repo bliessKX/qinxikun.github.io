@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as RPointerEvent } from 'react'
 import Phaser from 'phaser'
-import { buildLevel, LEVEL_COUNT, WORLD_H, type Level } from './platformerLevels'
+import { buildLevel, LEVEL_COUNT, LEVELS_PER_LAYER, LAYER_COUNT, LAYERS, WORLD_H, type Level } from './platformerLevels'
 
-/* 平台跳跃 —— Phaser 3 横版闯关，99 关程序化生成。
+/* 平台跳跃 —— Phaser 3 横版闯关，99 关程序化生成（9 层 × 9 关）。
  * 全部贴图运行时 Graphics 生成，零静态资源。
+ * 每层有独立的地形高度带、配色与难度基调；每关在层内套不同结构原型，
+ * 于是 99 关的路径长度、高低落差与障碍布局两两不同。
  * 方向键/WASD 移动，空格/↑ 跳；触屏：左右按钮移动、点按右侧跳。
- * 收金币加分，踩尖刺/坠落损命，抵达旗帜过关；进度自动保存，下次接着玩。 */
+ * 收金币加分，踩尖刺/撞悬箱/坠落损命，抵达旗帜过关；进度自动保存，下次接着玩。 */
 
 const W = 720, H = WORLD_H
 const LS_KEY = 'platformer.progress.v2'
@@ -26,6 +28,7 @@ function saveProgress(idx: number) {
 const bridge = {
   onScore: (_s: number) => {},
   onLevel: (_l: number) => {},
+  onLayer: (_layer: number, _name: string, _arch: string) => {},
   onLives: (_l: number) => {},
   onProgress: (_p: number) => {},
   onWin: () => {},
@@ -37,6 +40,7 @@ class PlatformerScene extends Phaser.Scene {
   plats!: Phaser.Physics.Arcade.StaticGroup
   coins!: Phaser.Physics.Arcade.StaticGroup
   spikes!: Phaser.Physics.Arcade.StaticGroup
+  boxes!: Phaser.Physics.Arcade.StaticGroup
   flagBox!: Phaser.Physics.Arcade.StaticGroup
   colliders: Phaser.Physics.Arcade.Collider[] = []
   current!: Level
@@ -54,12 +58,21 @@ class PlatformerScene extends Phaser.Scene {
   constructor() { super('platformer') }
 
   makeTextures() {
-    if (this.textures.exists('brick')) return // restart 不重复生成同名纹理
+    if (this.textures.exists('brick0')) return // restart 不重复生成同名纹理
     const g = this.add.graphics()
-    /* 砖块平台 */
-    g.fillStyle(0x2a4260, 1); g.fillRect(0, 0, 32, 16)
-    g.fillStyle(0x3f6d9e, 1); g.fillRect(0, 0, 32, 4)
-    g.generateTexture('brick', 32, 16)
+    /* 每层一套砖块纹理：主色 + 顶面高光，层与层一眼可辨 */
+    LAYERS.forEach((L, idx) => {
+      g.clear()
+      g.fillStyle(L.brick, 1); g.fillRect(0, 0, 32, 16)
+      g.fillStyle(L.brickTop, 1); g.fillRect(0, 0, 32, 4)
+      g.generateTexture('brick' + idx, 32, 16)
+    })
+    /* 悬吊箱障碍 */
+    g.clear()
+    g.fillStyle(0x8a5a2b, 1); g.fillRect(0, 0, 32, 32)
+    g.fillStyle(0xb07c40, 1); g.fillRect(0, 0, 32, 6); g.fillRect(0, 26, 32, 6)
+    g.fillStyle(0x5a3a18, 1); g.fillRect(14, 0, 4, 32)
+    g.generateTexture('box', 32, 32)
     /* 玩家：琥珀方块+眼睛 */
     g.clear()
     g.fillStyle(0xf0a832, 1); g.fillRect(0, 0, 20, 24)
@@ -99,16 +112,22 @@ class PlatformerScene extends Phaser.Scene {
     this.plats?.destroy(true)
     this.coins?.destroy(true)
     this.spikes?.destroy(true)
+    this.boxes?.destroy(true)
     this.flagBox?.destroy(true)
     this.plats = this.physics.add.staticGroup()
     this.coins = this.physics.add.staticGroup()
     this.spikes = this.physics.add.staticGroup()
+    this.boxes = this.physics.add.staticGroup()
     this.flagBox = this.physics.add.staticGroup()
+    /* 每层换一套配色与背景色 */
+    const brickKey = 'brick' + L.theme.id
+    this.cameras.main.setBackgroundColor(L.theme.bg)
     for (const [x, y, w] of L.plats) {
-      for (let bx = 0; bx < w; bx += 32) this.plats.create(x + bx + 16, y + 8, 'brick')
+      for (let bx = 0; bx < w; bx += 32) this.plats.create(x + bx + 16, y + 8, brickKey)
     }
     for (const [x, y] of L.coins) this.coins.create(x, y, 'coin')
     for (const [x, y] of L.spikes) this.spikes.create(x, y, 'spike')
+    for (const [x, y] of L.boxes) this.boxes.create(x, y, 'box')
     this.flagBox.create(L.flag[0], L.flag[1], 'flag')
     this.colliders.push(this.physics.add.collider(this.player, this.plats))
     this.colliders.push(this.physics.add.overlap(this.player, this.coins, (_p, c) => {
@@ -119,9 +138,11 @@ class PlatformerScene extends Phaser.Scene {
       this.tweens.add({ targets: this.add.text(coin.x, coin.y - 6, '+10', { fontFamily: 'Consolas', fontSize: '13px', color: '#f0d048' }), y: coin.y - 30, alpha: 0, duration: 500, onComplete: (t) => (t.targets[0] as Phaser.GameObjects.Text).destroy() })
     }))
     this.colliders.push(this.physics.add.overlap(this.player, this.spikes, () => this.hurt()))
+    this.colliders.push(this.physics.add.overlap(this.player, this.boxes, () => this.hurt()))
     this.colliders.push(this.physics.add.overlap(this.player, this.flagBox, () => this.pass()))
     this.lastProgress = -1
     bridge.onLevel(idx + 1)
+    bridge.onLayer(L.layer, L.layerName, L.archetype)
     bridge.onProgress(0)
   }
 
@@ -135,6 +156,7 @@ class PlatformerScene extends Phaser.Scene {
     this.plats = this.physics.add.staticGroup()
     this.coins = this.physics.add.staticGroup()
     this.spikes = this.physics.add.staticGroup()
+    this.boxes = this.physics.add.staticGroup()
     this.flagBox = this.physics.add.staticGroup()
     bridge.onScore(0); bridge.onLives(3)
 
@@ -215,6 +237,7 @@ export default function Platformer() {
   const hostRef = useRef<HTMLDivElement>(null)
   const [score, setScore] = useState(0)
   const [level, setLevel] = useState(1)
+  const [layerInfo, setLayerInfo] = useState({ layer: 1, name: '草地平原', arch: '阶梯上升' })
   const [lives, setLives] = useState(3)
   const [progress, setProgress] = useState(0)
   const [win, setWin] = useState(false)
@@ -223,6 +246,7 @@ export default function Platformer() {
     document.title = '平台跳跃 — NICE.BLOG 2.0'
     bridge.onScore = setScore
     bridge.onLevel = setLevel
+    bridge.onLayer = (l, n, a) => setLayerInfo({ layer: l + 1, name: n, arch: a })
     bridge.onLives = setLives
     bridge.onProgress = setProgress
     bridge.onWin = () => setWin(true)
@@ -260,7 +284,9 @@ export default function Platformer() {
     <div className="platformer">
       <div className="gm-hud">
         <span>分数 <b className="mono">{score}</b></span>
+        <span>第 <b className="mono">{layerInfo.layer}</b> 层 · {layerInfo.name}</span>
         <span>关卡 <b className="mono">{level}/{LEVEL_COUNT}</b></span>
+        <span className="pf-arch">{layerInfo.arch}</span>
         <span className="gm-progress" title="本关推进进度"><i><i style={{ width: `${progress}%` }} /></i><b className="mono">{progress}%</b></span>
         <span>生命 <b className="mono">{'◆'.repeat(Math.max(lives, 0))}</b></span>
         {win && <span className="gm-chain">🏆 {LEVEL_COUNT} 关全通！</span>}
@@ -275,7 +301,7 @@ export default function Platformer() {
         </div>
         <button type="button" className="pf-btn pf-j" {...padProps('j')} aria-label="跳跃">⬆ 跳</button>
       </div>
-      <p className="game-sub">←→/AD 移动，空格/↑ 跳跃；收集金币、躲开红色尖刺、抵达绿色旗帜过关。共 {LEVEL_COUNT} 关，平台越来越窄、跳距越来越极限，进度自动保存，下次接着玩。手机用屏幕左右键与跳跃键。</p>
+      <p className="game-sub">←→/AD 移动，空格/↑ 跳跃；收集金币、躲开红色尖刺与悬吊木箱、抵达绿色旗帜过关。共 {LEVEL_COUNT} 关，{LAYER_COUNT} 层 × {LEVELS_PER_LAYER} 关：每层换地形高度带与配色，每关换结构原型（阶梯、波浪、断桥、蛇形、深井、螺旋…），路径长度、高低落差与障碍随关数递增。进度自动保存，下次接着玩。手机用屏幕左右键与跳跃键。</p>
     </div>
   )
 }

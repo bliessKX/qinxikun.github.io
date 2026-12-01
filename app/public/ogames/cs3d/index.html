@@ -367,6 +367,24 @@ html.is-portrait #rot { display: flex; }
 <div id="app">
   <canvas id="view" tabindex="0"></canvas>
   <div id="ui"></div>
+<button id="jm-fs" type="button" aria-label="全屏游玩" title="全屏游玩">⛶</button>
+<style>
+  #jm-fs {
+    position: fixed; right: 14px; bottom: 14px; z-index: 99999;
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.42); background: rgba(8,12,18,.55);
+    color: #fff; font-size: 21px; line-height: 1; cursor: pointer;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .16s, background .16s;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  #jm-fs:hover { background: rgba(240,168,50,.82); color: #10141c; transform: scale(1.06); }
+  #jm-fs:active { transform: scale(.94); }
+  #jm-fs.on { background: rgba(240,168,50,.9); color: #10141c; }
+  @media (pointer: coarse) { #jm-fs { width: 54px; height: 54px; right: 16px; bottom: 16px; font-size: 24px; } }
+</style>
+
   <div id="boot">
     <div class="boot-mark">几猫</div>
     <div class="boot-sub" id="boot-msg">正在载入 cs模拟</div>
@@ -5724,7 +5742,43 @@ function JMshowcaseCam(name) {
   return c;
 }
 
-/* ---------------- 6. 场景雾（level 之后） ---------------- */
+/* ---------------- 7. 全屏按钮 ---------------- */
+function JMsetupFullscreen() {
+  var tries = 0;
+  function bind() {
+    var b = document.getElementById("jm-fs");
+    if (!b) {
+      if (tries < 30) { tries++; setTimeout(bind, 250); return; }
+      return;
+    }
+    var el = document.documentElement;
+    var isFs = function () {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    };
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        if (isFs()) {
+          if (document.exitFullscreen) document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else if (el.requestFullscreen) {
+          el.requestFullscreen({ navigationUI: "hide" });
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+      } catch (err) { /* 某些浏览器需用户手势，忽略 */ }
+    });
+    var sync = function () { b.classList.toggle("on", isFs()); b.textContent = isFs() ? "⤡" : "⛶"; };
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("webkitfullscreenchange", sync);
+    sync();
+    window.__JMDbg.fs = true;
+  }
+  bind();
+}
+
+/* ---------------- 8. 场景雾（level 之后） ---------------- */
 function JMapplyScene(i, name) {
   var th = JMthemes[name];
   if (!th || !i || !i.scene) return;
@@ -5750,6 +5804,9 @@ function JMapplyScene(i, name) {
     window.__JMDbg.fog = i.scene.fog ? { near: i.scene.fog.near, far: i.scene.fog.far } : null;
   } catch (e) { window.__JMDbg.errors.push("scene: " + String(e)); }
 }
+
+/* ---------------- 启动即绑定全屏按钮 ---------------- */
+JMsetupFullscreen();
 
 /* 几猫 · 多地图补丁（注入到压缩脚本内部）
  * 与原生 C1 同作用域，可直接使用 wt/lt/ob/rb/By/pR/Lr/lv/mt/ts/no/lb 等内部符号。
@@ -6922,7 +6979,10 @@ errors ${window.__errors.length}${window.__errors.length?`
   (document.getElementById('app') || document.body).appendChild(rot);
 
   function syncOrient() {
-    var p = coarse && innerHeight > innerWidth;
+    var inFrame = (window.top !== window.self);
+    var screenPortrait = (screen.orientation && screen.orientation.type) ?
+      String(screen.orientation.type).indexOf('portrait') === 0 : (innerHeight > innerWidth);
+    var p = coarse && screenPortrait && !inFrame;
     root.classList.toggle('is-portrait', p);
     var m = game();
     if (p && m && m.state === 'playing') { try { m.pause(); } catch (e) { console.error('[mobile] pause threw', e); } }
@@ -6931,7 +6991,7 @@ errors ${window.__errors.length}${window.__errors.length?`
   addEventListener('orientationchange', syncOrient, { passive: true });
   addEventListener('touchstart', function once() {
     removeEventListener('touchstart', once, true);
-    try { var o = screen && screen.orientation, r = o && o.lock && o.lock('landscape'); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+    try { if (!inFrame) { var o = screen && screen.orientation, r = o && o.lock && o.lock('landscape'); if (r && r.catch) r.catch(() => {}); } } catch (e) {}
     syncOrient();
   }, true);
   syncOrient();

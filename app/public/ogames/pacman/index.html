@@ -107,6 +107,7 @@
     };
 
     const game = new Phaser.Game(config);
+    window.__pacman = game;   /* 便于调试与自动化测试读取场景状态 */
 
 
   </script>

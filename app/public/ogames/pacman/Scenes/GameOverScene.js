@@ -23,5 +23,10 @@ class GameOverScene extends Phaser.Scene {
 
         replay.setInteractive({ useHandCursor: true });
         replay.on('pointerdown', () => this.scene.start('GameScene'));
+
+        /* 死亡后立即刷新：短暂闪一下 GAME OVER 就直接重开新一局 */
+        this.time.delayedCall(650, () => {
+          if (this.scene.isActive()) this.scene.start('GameScene');
+        });
       }
     }

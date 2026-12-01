@@ -2025,6 +2025,12 @@ button { font-family: inherit; cursor: pointer; }
 /* ---- 平台跳跃 ---- */
 .pf-host { width: 720px; max-width: 100%; margin: 0 auto; }
 .pf-host canvas { display: block; max-width: 100%; touch-action: none; }
+/* 当前层 / 结构原型标签 */
+.pf-arch {
+  padding: 2px 9px; border-radius: 999px; font-size: 11.5px; letter-spacing: .08em;
+  color: var(--cyan); border: 1px solid color-mix(in srgb, var(--cyan) 45%, transparent);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
+}
 .pf-pad { display: none; gap: 18px; justify-content: space-between; margin: 10px auto 0; width: min(92vw, 420px); }
 .pf-dpad { display: flex; gap: 12px; }
 .pf-btn {
@@ -2255,4 +2261,33 @@ button { font-family: inherit; cursor: pointer; }
   border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #05070b;
 }
 .cs-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
-@media (max-width: 760px) { .cs-frame { aspect-ratio: auto; height: 64vh; min-height: 380px; } }
+/* 竖屏提示：只在触屏 + 竖屏时出现，桌面端永远不显示 */
+.cs-rotate { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  .cs-frame { min-height: 300px; }
+  .cs-rotate {
+    position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; text-align: center;
+    padding: 24px; background: rgba(6, 8, 10, .95); color: var(--bone);
+  }
+  .cs-rotate b { font-size: 20px; letter-spacing: .16em; }
+  .cs-rotate span { font-size: 12.5px; line-height: 1.7; color: var(--bone-dim); }
+}
+/* 全屏工具条 */
+.cs-fsbar {
+  display: flex; align-items: center; gap: 12px; justify-content: space-between;
+  margin-bottom: 10px; flex-wrap: wrap;
+}
+.cs-fsbar span { font-size: 11.5px; color: var(--muted); }
+.cs-fsbtn {
+  cursor: pointer; font: inherit; font-size: 12.5px; letter-spacing: .04em;
+  padding: 7px 14px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--amber); color: var(--amber); background: transparent;
+  transition: background .16s, color .16s;
+}
+.cs-fsbtn:hover { background: var(--amber); color: #10141c; }
+@media (max-width: 760px) {
+  .cs-frame { aspect-ratio: 16 / 9; height: auto; min-height: 0; }
+  .cs-fsbar { justify-content: center; text-align: center; }
+  .cs-fsbar span { flex: 1 1 100%; }
+}
