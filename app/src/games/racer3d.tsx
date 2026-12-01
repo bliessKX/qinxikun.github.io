@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { createWorld } from './racer3dWorld'
 
 /* 3D 赛车 · 地平线之夜 —— Three.js。
  * 弯道赛道（解析曲率）、氮气加速（里程+金币+漂移充能）、
@@ -10,6 +11,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 
 const LS_KEY = 'racer3d.best.v2'
 const ROAD_HALF = 5.6
+const SHOULDER = 1.5                     /* 路肩宽度 */
+const DEAD_EDGE = ROAD_HALF + 1.42       /* 越过路肩外沿即驶出赛道 */
+const DAMAGE_LIMIT = 80                  /* 车损达到该比例即报废 */
 const LANES = [-3.4, 0, 3.4]
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
@@ -35,9 +39,12 @@ const CARS: CarSpec[] = [
 
 /* React ↔ 场景 桥 */
 const bridge = {
-  onHud: (_h: { speed: number; nitro: number; coins: number; dist: number; drift: boolean; cam: string }) => {},
+  onHud: (_h: {
+    speed: number; nitro: number; coins: number; dist: number; drift: boolean
+    cam: string; damage: number; nitrous: number; offRoad: boolean
+  }) => {},
   onSelected: (_id: string) => {},
-  onDead: (_d: { dist: number; coins: number; best: number; isNew: boolean }) => {},
+  onDead: (_d: { dist: number; coins: number; best: number; isNew: boolean; reason: string }) => {},
 }
 
 /* ---------- 程序化车辆建模 v2 · 地平线质感 ----------
@@ -118,7 +125,10 @@ function surfaceY(pts: Array<[number, number]>, z: number): number {
   return z < pts[0][0] ? pts[0][1] : pts[pts.length - 1][1]
 }
 
-function buildCar(spec: CarSpec, trafficPaint?: number): { g: THREE.Group; wheels: THREE.Group[]; flames: THREE.Mesh[] } {
+function buildCar(spec: CarSpec, trafficPaint?: number): {
+  g: THREE.Group; wheels: THREE.Group[]; flames: THREE.Mesh[]
+  paintMat: THREE.MeshPhysicalMaterial; scratches: THREE.Group
+} {
   const g = new THREE.Group()
   const scale = spec.len / 4.9
   const pts = PROFILE[spec.profile]
@@ -325,7 +335,32 @@ function buildCar(spec: CarSpec, trafficPaint?: number): { g: THREE.Group; wheel
     fl.visible = false
     g.add(fl); flames.push(fl)
   }
-  return { g, wheels, flames }
+
+  /* ⑩ 划痕（车损可视化）：默认隐藏，按损伤比例逐条显现 */
+  const scratches = new THREE.Group()
+  const scratchMat = new THREE.MeshStandardMaterial({ color: 0xa8b0bc, metalness: 0.92, roughness: 0.3 })
+  const crushMat = new THREE.MeshStandardMaterial({ color: 0x2b2b30, metalness: 0.3, roughness: 0.88 })
+  const halfLen = 1.32 * scale
+  for (let i = 0; i < 14; i++) {
+    const side = i % 2 === 0 ? 1 : -1
+    const len = 0.26 + Math.random() * 0.8
+    const sc = new THREE.Mesh(
+      new THREE.BoxGeometry(len, 0.032, 0.018),
+      Math.random() < 0.62 ? scratchMat : crushMat,
+    )
+    sc.position.set(
+      (Math.random() - 0.5) * halfLen * 1.7,
+      0.3 + Math.random() * 0.32,
+      side * ((W - 0.12) / 2 + 0.011),
+    )
+    sc.rotation.z = (Math.random() - 0.5) * 0.45
+    sc.rotation.y = (Math.random() - 0.5) * 0.28
+    sc.visible = false
+    scratches.add(sc)
+  }
+  body.add(scratches)
+
+  return { g, wheels, flames, paintMat, scratches }
 }
 
 /* ---------- 粒子池（漂移流光 / 氮气尾迹 / 碎屑） ---------- */
@@ -367,11 +402,14 @@ type Screen = 'select' | 'run' | 'dead'
 
 export default function Racer3D() {
   const hostRef = useRef<HTMLDivElement>(null)
-  const [hud, setHud] = useState({ speed: 0, nitro: 0.35, coins: 0, dist: 0, drift: false, cam: '第三人称' })
+  const [hud, setHud] = useState({
+    speed: 0, nitro: 0.35, coins: 0, dist: 0, drift: false, cam: '第三人称',
+    damage: 0, nitrous: 0, offRoad: false,
+  })
   const [screen, setScreen] = useState<Screen>('select')
   const [carId, setCarId] = useState('camaro')
   const [hint, setHint] = useState(false)
-  const [result, setResult] = useState({ dist: 0, coins: 0, best: 0, isNew: false })
+  const [result, setResult] = useState({ dist: 0, coins: 0, best: 0, isNew: false, reason: 'crash' })
   const [best, setBest] = useState(() => { try { return Number(localStorage.getItem(LS_KEY)) || 0 } catch { return 0 } })
 
   useEffect(() => {
@@ -385,7 +423,7 @@ export default function Racer3D() {
     renderer.setSize(host.clientWidth || 720, 420)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     host.appendChild(renderer.domElement)
-    const camera = new THREE.PerspectiveCamera(68, (host.clientWidth || 720) / 420, 0.1, 400)
+    const camera = new THREE.PerspectiveCamera(68, (host.clientWidth || 720) / 420, 0.1, 900)
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0x141a2c)
     scene.fog = new THREE.Fog(0x141a2c, 55, 185)
@@ -398,28 +436,19 @@ export default function Racer3D() {
     sunLight.position.set(-28, 42, -55)
     scene.add(sunLight)
 
-    /* 远景：落日 + 山影 */
+    /* 远景落日 */
     const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: 0xff9a5c, fog: false, transparent: true, opacity: 0.95 }))
     sunDisk.position.set(0, 44, -335)
     scene.add(sunDisk)
-    const mkMountain = (x: number, z: number, w: number, h: number, c: number) => {
-      const s = new THREE.Shape()
-      s.moveTo(-w / 2, 0); s.lineTo(0, h); s.lineTo(w / 2, 0); s.closePath()
-      const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: c, fog: false }))
-      m.position.set(x, 0, z)
-      scene.add(m)
-    }
-    mkMountain(-70, -300, 150, 46, 0x232c48)
-    mkMountain(75, -305, 180, 58, 0x1d2540)
-    mkMountain(0, -315, 220, 36, 0x2a3452)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 500), new THREE.MeshBasicMaterial({ color: 0x121926 }))
-    ground.rotation.x = -Math.PI / 2
-    ground.position.set(0, -0.06, -180)
-    scene.add(ground)
+
+    /* 赛道外世界：起伏草坡 / 河流 / 树林岩石 / 远山剪影 */
+    const world = createWorld(scene)
 
     /* 路面分块（随曲率横向偏移） */
     const roadMat = new THREE.MeshBasicMaterial({ color: 0x1d2430 })
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0xf0a832 })
+    const shoulderMat = new THREE.MeshBasicMaterial({ color: 0x272c33 })
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x8d96a6, metalness: 0.85, roughness: 0.34 })
     const SEG = 8, N_SEG = 24
     const segs: THREE.Group[] = []
     for (let i = 0; i < N_SEG; i++) {
@@ -429,10 +458,23 @@ export default function Racer3D() {
       road.rotation.x = -Math.PI / 2
       grp.add(road)
       for (const ex of [-ROAD_HALF, ROAD_HALF]) {
+        const side = Math.sign(ex)
         const line = new THREE.Mesh(new THREE.PlaneGeometry(0.16, SEG), edgeMat)
         line.rotation.x = -Math.PI / 2
         line.position.set(ex, 0.02, 0)
         grp.add(line)
+        /* 路肩：路面外的粗糙沥青带 */
+        const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(1.5, SEG), shoulderMat)
+        shoulder.rotation.x = -Math.PI / 2
+        shoulder.position.set(ex + side * 0.78, 0.012, 0)
+        grp.add(shoulder)
+        /* 护栏：横梁 + 立柱，明确赛道边界 */
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.15, SEG + 0.6), railMat)
+        rail.position.set(ex + side * (SHOULDER + 0.2), 0.63, 0)
+        grp.add(rail)
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.8, 0.12), railMat)
+        post.position.set(ex + side * (SHOULDER + 0.2), 0.4, 0)
+        grp.add(post)
       }
       grp.position.set(0, 0, z)
       scene.add(grp)
@@ -473,29 +515,17 @@ export default function Racer3D() {
       scene.add(lg)
       lights.push(lg)
     }
-    const treeMat = new THREE.MeshStandardMaterial({ color: 0x1d3324, roughness: 1 })
-    const trees: THREE.Group[] = []
-    for (let i = 0; i < 16; i++) {
-      const tg = new THREE.Group()
-      const h = 2.4 + Math.random() * 2.4
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9 + Math.random() * 0.5, h, 7), treeMat)
-      cone.position.y = h / 2 + 0.4
-      tg.add(cone)
-      tg.position.set(0, 0, -i * 22 + 14)
-      tg.userData.side = i % 2 === 0 ? 1 : -1
-      tg.userData.dist = 4 + (i % 4) * 2.2
-      scene.add(tg)
-      trees.push(tg)
-    }
+    /* 行道树交给赛道外世界模块统一管理（InstancedMesh） */
 
     /* 玩家车 */
     let player = buildCar(CARS[1])
     let spec = CARS[1]
     scene.add(player.g)
 
-    /* 车流 / 金币 */
-    const traffic: Array<{ s: number; lane: number; spd: number; g: THREE.Group; missed: boolean }> = []
+    /* 车流 / 金币 / 氮气罐 */
+    const traffic: Array<{ s: number; lane: number; spd: number; g: THREE.Group; missed: boolean; push: number }> = []
     const coins: Array<{ s: number; lane: number; g: THREE.Group }> = []
+    const nitrous: Array<{ s: number; lane: number; g: THREE.Group }> = []
     const TRAFFIC_COLORS = [0x4d87bd, 0x7bc96f, 0xc04a5a, 0x8a7fae, 0x5a6a7a, 0xc78f4a]
 
     /* 粒子池 */
@@ -510,18 +540,32 @@ export default function Racer3D() {
       coins: 0, drift: false,
       touchSteer: 0,
       cam: 0, camNames: ['第三人称', '驾驶舱', '俯视'],
-      spawnT: 1.6, coinT: 3, shake: 0, fov: 68, crashT: 0,
+      spawnT: 1.6, coinT: 3, tankT: 6, shake: 0, fov: 68, crashT: 0,
+      damage: 0,        /* 车损 0~100（%） */
+      driftCharge: 0,   /* 漂移中累积的能量，漂移结束一次性结算 */
+      nitrous: 0,       /* 已拾取的氮气罐数 */
+      offRoad: false,   /* 是否已驶出路肩（倒计时中） */
+      offRoadT: 0,      /* 出界倒计时，1.6s 内纠回来就不报废 */
+      boostMsg: 0,      /* 漂移结算提示计时 */
     }
 
     const reset = () => {
       st.dead = false; st.d = 0; st.px = 0; st.speed = 0; st.nitro = 0.35; st.nitroOn = false
-      st.coins = 0; st.spawnT = 1.6; st.coinT = 3; st.shake = 0; st.crashT = 0
+      st.coins = 0; st.spawnT = 1.6; st.coinT = 3; st.tankT = 6; st.shake = 0; st.crashT = 0
+      st.damage = 0; st.driftCharge = 0; st.nitrous = 0; st.offRoad = false; st.offRoadT = 0; st.boostMsg = 0
       for (const t of traffic) scene.remove(t.g)
       traffic.length = 0
       for (const c of coins) scene.remove(c.g)
       coins.length = 0
+      for (const c of nitrous) scene.remove(c.g)
+      nitrous.length = 0
       player.g.visible = true
       player.g.rotation.set(0, 0, 0)
+      /* 车损视觉复位 */
+      player.paintMat.color.setHex(spec.paint)
+      player.paintMat.roughness = 0.26
+      player.paintMat.clearcoat = 1
+      player.scratches.children.forEach((c) => { c.visible = false })
     }
     const selectCar = (id: string) => {
       const next = CARS.find((c) => c.id === id) ?? CARS[1]
@@ -538,8 +582,23 @@ export default function Racer3D() {
     }
     window.__rcSelect = selectCar
     window.__rcReset = () => { reset(); st.running = false }
+    /* 调试钩子：便于自动化验证车损 / 出界 / 氮气等新规则 */
+    window.__rcDebug = {
+      st,
+      scene,
+      nitrous,
+      traffic,
+      coins,
+      curveX,
+      curveC,
+      applyCrash: (rel: number) => applyCrash(rel, 1),
+      die: (reason: string) => die(reason),
+      setPx: (v: number) => { st.px = v },
+      setSpeed: (v: number) => { st.speed = v },
+      grantNitro: (v: number) => { st.nitro = Math.min(1, st.nitro + v) },
+    }
 
-    const die = () => {
+    const die = (reason: string) => {
       if (st.dead) return
       st.dead = true; st.running = false
       st.crashT = 0
@@ -554,7 +613,30 @@ export default function Racer3D() {
       const dist = Math.floor(st.d)
       const isNew = dist > best
       if (isNew) { setBest(dist); try { localStorage.setItem(LS_KEY, String(dist)) } catch { /* ignore */ } }
-      bridge.onDead({ dist, coins: st.coins, best: Math.max(dist, best), isNew })
+      bridge.onDead({ dist, coins: st.coins, best: Math.max(dist, best), isNew, reason })
+    }
+
+    /* 撞车：按相对速度分轻 / 中 / 重三档累积车损，达到上限即报废 */
+    const applyCrash = (rel: number, side: number) => {
+      const dmg = rel < 20 ? 6 : rel < 32 ? 16 : 30
+      st.damage = Math.min(100, st.damage + dmg)
+      st.speed *= 0.72
+      st.shake = Math.max(st.shake, 0.32 + dmg * 0.022)
+      /* 撞击火花 */
+      for (let i = 0; i < 6 + dmg; i++) {
+        puffs.spawn(
+          st.px + side * 0.85, 0.55 + Math.random() * 0.8, 0.5,
+          (Math.random() - 0.5) * 8, 2 + Math.random() * 5, (Math.random() - 0.5) * 8,
+          0.4 + Math.random() * 0.4, Math.random() < 0.5 ? 0xffb060 : 0xffd8a0, 1.1, 1.1, 1.1, 1.5,
+        )
+      }
+      /* 车损视觉：漆面失泽 + 划痕逐条显现 */
+      const k = st.damage / 100
+      player.paintMat.roughness = 0.26 + k * 0.66
+      player.paintMat.clearcoat = Math.max(0.12, 1 - k * 1.15)
+      const shown = Math.round((st.damage / DAMAGE_LIMIT) * player.scratches.children.length)
+      player.scratches.children.forEach((c, i) => { c.visible = i < shown })
+      if (st.damage >= DAMAGE_LIMIT) die('wreck')
     }
 
     /* 输入 */
@@ -598,28 +680,51 @@ export default function Racer3D() {
         const maxSpeed = 30 + spec.top * 20
         let target = Math.min(28 + st.d / 85, maxSpeed)
         if (st.nitroOn && st.nitro > 0) { target = maxSpeed + 12; st.nitro = Math.max(0, st.nitro - 0.32 * dt) }
-        /* 漂移判定：高速 + 弯道 + 转向 */
-        st.drift = steer !== 0 && Math.abs(c0) > 0.09 && st.speed > 24
-        if (st.drift) st.nitro = Math.min(1, st.nitro + 0.12 * dt)
+        /* 漂移判定：高速 + 弯道 + 转向；漂移中蓄能，甩尾结束一次性结算氮气 */
+        const drifting = steer !== 0 && Math.abs(c0) > 0.09 && st.speed > 24
+        if (drifting) {
+          st.drift = true
+          st.driftCharge += dt
+        } else if (st.drift) {
+          const bonus = Math.min(0.45, st.driftCharge * 0.26)
+          if (st.driftCharge > 0.6 && bonus > 0.05) {
+            st.nitro = Math.min(1, st.nitro + bonus)
+            st.boostMsg = 1.8
+            for (let i = 0; i < 10; i++) {
+              puffs.spawn(st.px + (Math.random() - 0.5) * 1.6, 1 + Math.random() * 0.6, 0.8,
+                (Math.random() - 0.5) * 3, 1.6 + Math.random() * 2, 3 + Math.random() * 4,
+                0.6, 0x7fe3ff, 1.4, 1.4, 1.4, 1.3)
+            }
+          }
+          st.driftCharge = 0
+          st.drift = false
+        }
         st.speed += (target - st.speed) * Math.min(1, dt * (0.9 + spec.acc * 1.1))
         st.d += st.speed * dt
         st.nitro = Math.min(1, st.nitro + 0.018 * dt) /* 里程累计充能 */
         const steerSpd = (7.5 + st.speed * 0.07) * (0.8 + spec.grip * 0.4)
         st.px += steer * steerSpd * dt
-        st.px -= c0 * (7 + st.speed * 0.22) * dt /* 弯道离心力 */
+        st.px -= c0 * (5.6 + st.speed * 0.19) * dt /* 弯道离心力 */
+        /* 压上路肩：刮蹭减速 + 尘土 */
         if (Math.abs(st.px) > ROAD_HALF - 0.9) {
           st.speed *= 1 - 1.6 * dt
           st.shake = Math.max(st.shake, 0.25)
           if (Math.random() < 0.5) puffs.spawn(st.px, 0.3, 2, (Math.random() - 0.5) * 3, 1.5, 4 + Math.random() * 3, 0.5, 0x6a5a44, 1.2, 1.2, 1.2, 1.5)
         }
-        st.px = clamp(st.px, -ROAD_HALF - 2.4, ROAD_HALF + 2.4)
+        st.px = clamp(st.px, -DEAD_EDGE - 0.6, DEAD_EDGE + 0.6)
+        /* 驶出赛道：越过路肩外沿进入倒计时，1.6 秒内纠回来就不报废 */
+        if (Math.abs(st.px) > ROAD_HALF + SHOULDER) st.offRoadT += dt
+        else st.offRoadT = Math.max(0, st.offRoadT - dt * 1.8)
+        st.offRoad = st.offRoadT > 0.05
+        if (st.offRoadT > 1.6) die('offroad')
 
         /* 车体姿态 */
         const P = player
         P.g.position.set(st.px, 0, 0)
-        const yaw = Math.atan(c0) + steer * (st.drift ? 0.42 : 0.14)
+        /* 车头朝向与道路切线一致：yaw = -atan(curvature) */
+        const yaw = -Math.atan(c0) - steer * (st.drift ? 0.42 : 0.14)
         P.g.rotation.y = yaw + (st.drift ? Math.sin(t * 18) * 0.03 : 0)
-        P.g.rotation.z = -steer * 0.06 - c0 * 0.08
+        P.g.rotation.z = steer * 0.05 + c0 * 0.08
         for (const w of P.wheels) w.rotation.x += st.speed * dt * 3
         /* 氮气尾焰 & 速度流光 */
         const boosting = st.nitroOn && st.nitro > 0
@@ -634,36 +739,42 @@ export default function Racer3D() {
           streaks.spawn(P.g.position.x - steer * 0.8, 0.28, 1.4, -steer * 6, 0.6, 9, 0.45, Math.random() < 0.5 ? 0xffa845 : 0x5fe0ff, 1.6, 1, 1, 0.6)
           streaks.spawn(P.g.position.x + steer * 0.5, 0.28, 1.8, steer * 3, 0.4, 7, 0.4, 0xd0f4ff, 1.2, 1, 1, 0.5)
         }
+        /* 受损车辆冒烟：损伤越重烟越黑 */
+        if (st.damage > 28 && Math.random() < dt * (st.damage / 100) * 9) {
+          const dark = st.damage > 62
+          puffs.spawn(st.px + (Math.random() - 0.5) * 1.3, 0.72, 1.1,
+            (Math.random() - 0.5) * 1.4, 1.4 + Math.random() * 1.6, 2.4 + Math.random() * 2.4,
+            0.85, dark ? 0x24242a : 0xc8ccd4, 1.4, 1.4, 1.4, 1.7)
+        }
+        st.boostMsg = Math.max(0, st.boostMsg - dt)
 
-        /* 路面 / 虚线 / 景物随曲率偏移 */
+        /* 路面 / 虚线 / 景物随曲率偏移（yaw 与切线一致：-atan(curveC)） */
         const xOff = (s: number) => curveX(s) - curveX(st.d)
         for (const seg of segs) {
           const sz = seg.position.z
           seg.position.x = xOff(st.d - sz)
-          seg.rotation.y = Math.atan(curveC(st.d - sz))
+          seg.rotation.y = -Math.atan(curveC(st.d - sz))
         }
         for (const d of dashes) {
           d.position.z += st.speed * dt
           if (d.position.z > 16) d.position.z -= 168
           d.position.x = xOff(st.d - d.position.z)
-          d.rotation.y = Math.atan(curveC(st.d - d.position.z))
+          d.rotation.y = -Math.atan(curveC(st.d - d.position.z))
         }
         for (const p of posts) {
           p.position.z += st.speed * dt
           if (p.position.z > 16) p.position.z -= 352
-          p.position.x = xOff(st.d - p.position.z) + p.userData.side * (ROAD_HALF + 0.9)
+          p.position.x = xOff(st.d - p.position.z) + p.userData.side * (ROAD_HALF + 0.34)
+          p.rotation.y = -Math.atan(curveC(st.d - p.position.z))
         }
         for (const lg of lights) {
           lg.position.z += st.speed * dt
           if (lg.position.z > 18) lg.position.z -= 352
           lg.position.x = xOff(st.d - lg.position.z) + lg.userData.side * (ROAD_HALF + 1.6)
-          lg.rotation.y = -Math.atan(curveC(st.d - lg.position.z)) * 0.4
+          lg.rotation.y = -Math.atan(curveC(st.d - lg.position.z))
         }
-        for (const tg of trees) {
-          tg.position.z += st.speed * dt
-          if (tg.position.z > 20) tg.position.z -= 352
-          tg.position.x = xOff(st.d - tg.position.z) + tg.userData.side * (ROAD_HALF + tg.userData.dist)
-        }
+        /* 赛道外的草坡 / 河流 / 树林 / 远山 */
+        world.update(dt, st.d, st.speed, xOff, curveC)
         sunDisk.position.x = curveX(st.d + 335) * 0.3
 
         /* 金币生成 & 收集 */
@@ -699,6 +810,48 @@ export default function Racer3D() {
           }
         }
 
+        /* 氮气罐：路上可领取的加速装备，拾取直接补充氮气能量 */
+        st.tankT -= dt
+        if (st.tankT <= 0) {
+          st.tankT = 8 + Math.random() * 6
+          const lane = Math.floor(Math.random() * 3)
+          const tg = new THREE.Group()
+          const canister = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.23, 0.6, 4, 10),
+            new THREE.MeshStandardMaterial({ color: 0x2ec6ff, emissive: 0x0d76b4, emissiveIntensity: 1.6, metalness: 0.55, roughness: 0.22 }),
+          )
+          canister.rotation.z = Math.PI / 2
+          tg.add(canister)
+          const halo = new THREE.Mesh(
+            new THREE.TorusGeometry(0.48, 0.045, 8, 20),
+            new THREE.MeshBasicMaterial({ color: 0x8fe8ff, transparent: true, opacity: 0.7 }),
+          )
+          halo.rotation.x = Math.PI / 2
+          tg.add(halo)
+          scene.add(tg)
+          nitrous.push({ s: st.d + 110 + Math.random() * 70, lane, g: tg })
+        }
+        for (let i = nitrous.length - 1; i >= 0; i--) {
+          const c = nitrous[i]
+          const z = -(c.s - st.d)
+          if (z > 18) { scene.remove(c.g); nitrous.splice(i, 1); continue }
+          if (z < -170) continue
+          const cx = LANES[c.lane] + xOff(c.s)
+          c.g.position.set(cx, 0.95 + Math.sin(t * 2.4 + c.s) * 0.1, z)
+          c.g.rotation.y += dt * 1.6
+          c.g.children[1].rotation.z += dt * 2.2
+          if (Math.abs(c.s - st.d) < 2.0 && Math.abs(cx - st.px) < 1.35) {
+            scene.remove(c.g); nitrous.splice(i, 1)
+            st.nitrous += 1
+            st.nitro = Math.min(1, st.nitro + 0.34)
+            st.boostMsg = 1.4
+            for (let k = 0; k < 14; k++) {
+              puffs.spawn(cx, 1, z, (Math.random() - 0.5) * 4, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 4,
+                0.5, 0x8fe8ff, 1.3, 1.3, 1.3, 1.4)
+            }
+          }
+        }
+
         /* 车流生成 & 碰撞 */
         st.spawnT -= dt
         if (st.spawnT <= 0) {
@@ -709,21 +862,30 @@ export default function Racer3D() {
             const fake: CarSpec = { ...spec, profile: 'fastback', len: 4.6, wide: 1.9, spoiler: false, stripe: undefined }
             const { g } = buildCar(fake, TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)])
             scene.add(g)
-            traffic.push({ s: st.d + 135, lane, spd: 13 + Math.random() * 7, g, missed: false })
+            traffic.push({ s: st.d + 135, lane, spd: 13 + Math.random() * 7, g, missed: false, push: 0 })
           }
         }
         for (let i = traffic.length - 1; i >= 0; i--) {
           const tc = traffic[i]
           tc.s += tc.spd * dt
+          tc.push *= 1 - Math.min(1, dt * 2.2)
           const z = -(tc.s - st.d)
           if (z > 22) { scene.remove(tc.g); traffic.splice(i, 1); continue }
           if (z < -150) continue
-          const tx = LANES[tc.lane] + xOff(tc.s)
+          const tx = LANES[tc.lane] + xOff(tc.s) + tc.push
           tc.g.position.set(tx, 0, z)
-          tc.g.rotation.y = Math.atan(curveC(tc.s)) * 0.6
+          tc.g.rotation.y = -Math.atan(curveC(tc.s))
           const dx = Math.abs(tx - st.px)
           if (z > -2.8 && z < 2.8) {
-            if (dx < 1.35) { die(); break }
+            if (dx < 1.35) {
+              /* 撞车：按相对速度分轻/中/重三档累积车损 */
+              const rel = Math.abs(st.speed - tc.spd)
+              const dir = Math.sign(tx - st.px) || 1
+              applyCrash(rel, dir)
+              tc.spd = Math.max(4, tc.spd * 0.42)
+              tc.push += dir * 1.5
+              break
+            }
             if (dx < 2.3 && !tc.missed) { tc.missed = true; st.nitro = Math.min(1, st.nitro + 0.04) }
           }
         }
@@ -734,11 +896,11 @@ export default function Racer3D() {
         if (st.cam === 0) {
           /* 第三人称：贴近车尾，让车身细节占画面主体（地平线追尾视角） */
           camera.position.set(st.px * 0.42 + (Math.random() - 0.5) * shk, 1.95, 5.6)
-          camera.lookAt(st.px * 0.28, 0.92, -22)
+          camera.lookAt(st.px * 0.28 + 22 * curveC(st.d + 22), 0.92, -22)
         } else if (st.cam === 1) {
           P.g.visible = false
           camera.position.set(st.px + (Math.random() - 0.5) * shk, 1.5, 1.0)
-          camera.lookAt(st.px + Math.atan(curveC(st.d + 14)) * 22, 1.1, -30)
+          camera.lookAt(st.px + 14 * curveC(st.d + 14), 1.1, -30)
         } else {
           camera.position.set(st.px + (Math.random() - 0.5) * shk, 15, 7)
           camera.lookAt(st.px, 0, -6)
@@ -758,6 +920,9 @@ export default function Racer3D() {
             dist: Math.floor(st.d),
             drift: st.drift,
             cam: st.camNames[st.cam],
+            damage: st.damage,
+            nitrous: st.nitrous,
+            offRoad: st.offRoad,
           })
         }
       } else if (st.dead) {
@@ -792,6 +957,7 @@ export default function Racer3D() {
       delete window.__rcSelect
       delete window.__rcReset
       delete window.__rcTouch
+      delete window.__rcDebug
       renderer.dispose()
       host.removeChild(renderer.domElement)
     }
@@ -812,7 +978,7 @@ export default function Racer3D() {
   const hudCar = CARS.find((c) => c.id === carId) ?? CARS[1]
 
   return (
-    <div className="racer3d">
+    <div className={`racer3d${hud.offRoad ? ' offroad' : ''}`}>
       <div className="gm-hud">
         <span className="rc-hud-car">
           <img src={`${import.meta.env.BASE_URL}${hudCar.img}`} alt={hudCar.name} />
@@ -820,6 +986,8 @@ export default function Racer3D() {
         </span>
         <span>里程 <b className="mono">{hud.dist} m</b></span>
         <span>💰 <b className="mono">{hud.coins}</b></span>
+        <span>🔧 <b className="mono">{hud.nitrous}</b></span>
+        <span className={`rc-dmg-num${hud.damage >= 60 ? ' crit' : ''}`}>车损 <b className="mono">{Math.round(hud.damage)}%</b></span>
         <span className="rc-speed"><b className="mono">{hud.speed}</b> km/h</span>
         <span>最高 <b className="mono">{best} m</b></span>
         {hud.drift && <span className="rc-drift">DRIFT!</span>}
@@ -829,6 +997,11 @@ export default function Racer3D() {
         <span className="rc-nitro-label mono">N₂O</span>
         <div className="rc-nitro"><i style={{ width: `${Math.round(hud.nitro * 100)}%` }} /></div>
       </div>
+      <div className="rc-dmg-wrap">
+        <span className="rc-nitro-label mono">车损</span>
+        <div className="rc-dmg"><i style={{ width: `${Math.round(hud.damage)}%` }} /></div>
+      </div>
+      {hud.offRoad && <div className="rc-offroad mono">⚠ 驶出路面</div>}
       <div ref={hostRef} className="runner-host" />
 
       {screen === 'select' && (
@@ -876,15 +1049,22 @@ export default function Racer3D() {
 
       {screen === 'dead' && (
         <div className="runner-mask gm-over">
-          <div className="gm-over-title">CRASHED!</div>
-          <div className="mono">里程 {result.dist} m · 金币 {result.coins} {result.isNew && <span className="rc-new">新纪录!</span>}</div>
+          <div className="gm-over-title">{result.reason === 'offroad' ? 'OFF ROAD!' : 'WRECKED!'}</div>
+          <div className="mono">
+            {result.reason === 'offroad' ? '驶出赛道 —— 轮胎离地即报废' : '车损超过 80% —— 车辆报废'}
+            <br />里程 {result.dist} m · 金币 {result.coins} {result.isNew && <span className="rc-new">新纪录!</span>}
+          </div>
           <div className="rc-again">
             <button onClick={() => go(carId)}>再开一局</button>
             <button onClick={toGarage}>回车库换车</button>
           </div>
         </div>
       )}
-      <p className="game-sub">弯道 + 离心力：高速转向过弯会触发<b>漂移</b>（车尾甩出流光尾迹并持续给氮气充能）。吃金币、贴近车流擦身而过都能攒 N₂O；Shift 释放氮气冲刺。C 键在第三人称 / 驾驶舱 / 俯视间切换。</p>
+      <p className="game-sub">
+        路面之外是草坡、河流与远山 —— <b>驶出路肩直接报废</b>；撞车按相对速度分轻/中/重三档累积车损，<b>超过 80% 车辆报废</b>；
+        路上可拾取 🔧 <b>氮气罐</b>补充加速能量，完成一次<b>漂移</b>也会结算一笔氮气。
+        ←→ / AD 转向，Shift/空格 氮气，C 切视角；触屏：左右按钮转向、N₂O 按钮。
+      </p>
     </div>
   )
 }
@@ -894,5 +1074,23 @@ declare global {
     __rcSelect?: (id: string) => void
     __rcReset?: () => void
     __rcTouch?: (act: 'l' | 'r' | 'n' | 'c', down: boolean) => void
+    __rcDebug?: {
+      st: {
+        d: number; px: number; speed: number; nitro: number; coins: number
+        drift: boolean; damage: number; nitrous: number; offRoad: boolean
+        driftCharge: number; dead: boolean; running: boolean
+      }
+      scene: unknown
+      nitrous: Array<{ s: number; lane: number; g: unknown }>
+      traffic: Array<{ s: number; lane: number; spd: number; missed: boolean; push: number }>
+      coins: Array<{ s: number; lane: number }>
+      curveX: (s: number) => number
+      curveC: (s: number) => number
+      applyCrash: (rel: number) => void
+      die: (reason: string) => void
+      setPx: (v: number) => void
+      setSpeed: (v: number) => void
+      grantNitro: (v: number) => void
+    }
   }
 }
