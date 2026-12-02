@@ -2261,18 +2261,18 @@ button { font-family: inherit; cursor: pointer; }
   border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #05070b;
 }
 .cs-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
-/* 竖屏提示：只在触屏 + 竖屏时出现，桌面端永远不显示 */
+/* 竖屏提示：由 JS 实测视口判定并挂 .is-rotating，横屏/全屏后立即移除。
+   不再用 CSS media query —— 部分手机浏览器在全屏或 iframe 内不会刷新 orientation，
+   会造成横屏后提示仍遮挡画面进不了游戏。 */
 .cs-rotate { display: none; }
-@media (orientation: portrait) and (pointer: coarse) {
-  .cs-frame { min-height: 300px; }
-  .cs-rotate {
-    position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 10px; text-align: center;
-    padding: 24px; background: rgba(6, 8, 10, .95); color: var(--bone);
-  }
-  .cs-rotate b { font-size: 20px; letter-spacing: .16em; }
-  .cs-rotate span { font-size: 12.5px; line-height: 1.7; color: var(--bone-dim); }
+.is-rotating .cs-rotate {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; text-align: center;
+  padding: 24px; background: rgba(6, 8, 10, .95); color: var(--bone);
 }
+.cs-rotate b { font-size: 20px; letter-spacing: .16em; }
+.cs-rotate span { font-size: 12.5px; line-height: 1.7; color: var(--bone-dim); }
+/* 提示只覆盖画面，全屏工具条是其兄弟节点，不受影响 */
 /* 全屏工具条 */
 .cs-fsbar {
   display: flex; align-items: center; gap: 12px; justify-content: space-between;

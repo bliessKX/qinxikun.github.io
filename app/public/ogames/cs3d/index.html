@@ -6983,6 +6983,7 @@ errors ${window.__errors.length}${window.__errors.length?`
     var screenPortrait = (screen.orientation && screen.orientation.type) ?
       String(screen.orientation.type).indexOf('portrait') === 0 : (innerHeight > innerWidth);
     var p = coarse && screenPortrait && !inFrame;
+    if (!p) { var _m = game(); if (_m && _m.state === 'paused') { try { _m.resume(); } catch (e) {} } }
     root.classList.toggle('is-portrait', p);
     var m = game();
     if (p && m && m.state === 'playing') { try { m.pause(); } catch (e) { console.error('[mobile] pause threw', e); } }
@@ -6991,7 +6992,7 @@ errors ${window.__errors.length}${window.__errors.length?`
   addEventListener('orientationchange', syncOrient, { passive: true });
   addEventListener('touchstart', function once() {
     removeEventListener('touchstart', once, true);
-    try { if (!inFrame) { var o = screen && screen.orientation, r = o && o.lock && o.lock('landscape'); if (r && r.catch) r.catch(() => {}); } } catch (e) {}
+    try { var _inFrame = (window.top !== window.self); if (!_inFrame) { var o = screen && screen.orientation, r = o && o.lock && o.lock('landscape'); if (r && r.catch) r.catch(() => {}); } } catch (e) {}
     syncOrient();
   }, true);
   syncOrient();

@@ -99,14 +99,35 @@ const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
 function EmbedGame({ meta }: { meta: GameMeta }) {
   const [map, setMap] = useState(meta.maps?.[0]?.id ?? '')
   const [fs, setFs] = useState(false)
+  /* 竖屏提示用 JS 实测视口判定，不依赖 CSS media query：
+     部分手机浏览器（尤其 iframe / 全屏切换后）(orientation:portrait) 不会同步刷新，
+     导致横屏了提示还在、挡住 iframe 进不了游戏。 */
+  const [portrait, setPortrait] = useState(false)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
   const src = meta.maps ? `${base}?map=${map}` : base
 
   useEffect(() => {
-    const on = () => setFs(!!document.fullscreenElement)
-    document.addEventListener('fullscreenchange', on)
-    return () => document.removeEventListener('fullscreenchange', on)
+    const onFs = () => setFs(!!document.fullscreenElement)
+    /* 用视口宽高比判定，最可靠；兼容 screen.orientation 作为兜底 */
+    const measure = () => {
+      const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
+      const byViewport = window.innerHeight > window.innerWidth
+      const type = screen.orientation && screen.orientation.type
+      const byScreen = type ? String(type).indexOf('portrait') === 0 : byViewport
+      setPortrait(coarse && (byViewport || byScreen))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    window.addEventListener('orientationchange', measure)
+    document.addEventListener('fullscreenchange', onFs)
+    document.addEventListener('fullscreenchange', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('orientationchange', measure)
+      document.removeEventListener('fullscreenchange', onFs)
+      document.removeEventListener('fullscreenchange', measure)
+    }
   }, [])
 
   const toggleFs = () => {
@@ -154,7 +175,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
             </button>
           </div>
         )}
-        <div className={meta.maps ? 'cs-frame' : undefined}>
+        <div className={(meta.maps ? 'cs-frame' : 'og-frame') + (portrait && !fs ? ' is-rotating' : '')}>
           <iframe
             key={map}
             ref={frameRef}
@@ -163,11 +184,13 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
             loading="lazy"
             allow="pointer-lock; fullscreen; gamepad; autoplay"
             allowFullScreen />
-          {/* 手机竖屏提示：原生游戏在 iframe 内不再自行拦截，由这一层负责引导 */}
-          <div className="cs-rotate" role="note">
-            <b>请横屏游玩</b>
-            <span>横屏后点击画面开始行动；左手拇指推动移动，右手拇指滑动转视角</span>
-          </div>
+          {/* 手机竖屏提示：JS 实测判定，横屏或全屏后立即移除，绝不挡住 iframe */}
+          {portrait && !fs && (
+            <div className="cs-rotate" role="note">
+              <b>请横屏游玩</b>
+              <span>横屏后点击画面开始行动；左手拇指推动移动，右手拇指滑动转视角</span>
+            </div>
+          )}
         </div>
       </div>
     </>
