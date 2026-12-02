@@ -56,7 +56,7 @@
         } else if (window.parent) {
             window.parent.postMessage(payload, "*");
         }
-        new Phaser.Game({
+        window.__game = new Phaser.Game({
             type: Phaser.CANVAS,
             width: 1080,
             height: 1920,

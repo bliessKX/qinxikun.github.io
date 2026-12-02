@@ -32,7 +32,7 @@
     }
   },
   "mechanics": {
-    "timeLimit": 2,
+    "timeLimit": 60,
     "gravity": 1,
     "winScore": 250,
     "ballInitialSpeed": 2000,

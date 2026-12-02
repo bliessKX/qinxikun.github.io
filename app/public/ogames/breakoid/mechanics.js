@@ -168,22 +168,21 @@ export default class MechanicsScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setDepth(11);
 
-    // Paddle
-    // const paddleWidth = W * this.paddleWidthRatio;
+    // Paddle —— 显示用一个偏高的贴图保证可见，但物理碰撞体单独设为薄薄一条，
+    // 否则球会陷进 170px 高的挡板里反复弹、甚至穿过去
     const paddleWidth = W * this.paddleWidthRatio;
     this.paddle = this.add.image(W / 2, H - 100, "platform");
     this.paddle.displayWidth = paddleWidth;
     this.paddle.displayHeight = this.paddleHeight + 150;
-
     this.physics.add.existing(this.paddle, true); // static body
-
-    // Now safely override body size and offset
-    // this.paddle.body.setSize(20, 200);
-    // this.paddle.body.setOffset(200, 200);
-
-    this.paddle.displayWidth = W * this.paddleWidthRatio;
-    this.paddle.displayHeight = this.paddleHeight + 150;
-    this.physics.add.existing(this.paddle, true);
+    /* 把物理体收窄到挡板真实的薄片区域：宽度随显示，高度只有 paddleHeight，
+       碰撞面贴在挡板显示区域的下沿（球从上方弹） */
+    this.paddle.body.setSize(paddleWidth, this.paddleHeight, false);
+    this.paddle.body.setOffset(
+      (this.paddle.width - paddleWidth) / 2,
+      this.paddle.height - this.paddleHeight
+    );
+    this.paddle.body.updateFromGameObject();
 
     this.ball = this.add.image(W, H, "ball");
     this.ball.setScale(0.1);
@@ -251,11 +250,30 @@ export default class MechanicsScene extends Phaser.Scene {
     );
 
     this.targetX = this.paddle.x;
+    /* 移动挡板只更新目标位置，绝不触发发球 */
     this.input.on("pointermove", (pointer) => {
       this.targetX = pointer.x;
     });
     this.ball.setVisible(false);
     this.cursors = this.input.keyboard.createCursorKeys();
+    /* 暴露场景实例，便于自动化验证与调试（对玩家无影响） */
+    window.__breakoid = this;
+
+    /* 发球改为「点击画面 / 空格」主动触发，避免一动挡板球就自己飞出去。
+       点 playButton 那一下会设置 justStartedAt，短时间内不响应发球，防止误触。 */
+    this.ballLaunched = false;
+    this.justStartedAt = 0;
+    this.input.on("pointerdown", () => {
+      if (this.gameStarted && !this.ballLaunched && !this.hasEnded &&
+          this.time.now - this.justStartedAt > 250) {
+        this.launchBall();
+      }
+    });
+    this.input.keyboard.on("keydown-SPACE", () => {
+      if (this.gameStarted && !this.ballLaunched && !this.hasEnded) {
+        this.launchBall();
+      }
+    });
   }
 
   tickTimer() {
@@ -265,20 +283,28 @@ export default class MechanicsScene extends Phaser.Scene {
     if (this.timeLeft <= 0) this.loseGame();
   }
 
+  /* 把球停在挡板上方待发，不自动发射；玩家点画面或按空格才 launchBall */
   resetBall() {
-    const W = this.sys.game.config.width;
     const H = this.sys.game.config.height;
 
-    this.ball.setPosition(W / 2, H - 140);
+    this.ballLaunched = false;
+    this.ball.setVisible(true);
     this.ball.body.setVelocity(0, 0);
+    this.ball.setPosition(this.paddle.x, H - 140);
+    this.ball.body.setAllowGravity(false);
+  }
 
-    this.time.delayedCall(100, () => {
-      const angle = Phaser.Math.Between(-45, 45);
-      const rad = Phaser.Math.DegToRad(angle);
-      const vx = Math.sin(rad) * this.ballInitialSpeed;
-      const vy = -Math.cos(rad) * this.ballInitialSpeed;
-      this.ball.body.setVelocity(vx, vy);
-    });
+  /* 主动发球：向上飞出，速度受 maxSpeed 约束，避免开局瞬间掉出底部 */
+  launchBall() {
+    if (this.ballLaunched || this.hasEnded) return;
+    this.ballLaunched = true;
+    this.ball.body.setAllowGravity(false);
+    const angle = Phaser.Math.Between(-45, 45);
+    const rad = Phaser.Math.DegToRad(angle);
+    const speed = Math.min(this.ballInitialSpeed, this.ballMaxSpeed);
+    const vx = Math.sin(rad) * speed;
+    const vy = -Math.cos(rad) * speed;
+    this.ball.body.setVelocity(vx, vy);
   }
 
   hitPaddle(ball, paddle) {
@@ -354,6 +380,13 @@ export default class MechanicsScene extends Phaser.Scene {
       );
     }
 
+    /* 未发球：球始终黏在挡板上方，跟着挡板走，不参与速度/死亡判定 */
+    if (!this.ballLaunched) {
+      this.ball.setPosition(this.paddle.x, this.paddle.y - this.paddle.displayHeight / 2 - 30);
+      this.ball.body.setVelocity(0, 0);
+      return;
+    }
+
     const v = this.ball.body.velocity;
     const speed = Math.sqrt(v.x * v.x + v.y * v.y);
 
@@ -364,18 +397,21 @@ export default class MechanicsScene extends Phaser.Scene {
       const factor = this.ballMaxSpeed / speed;
       this.ball.body.setVelocity(v.x * factor, v.y * factor);
     }
-    if (this.ball.y > this.sys.game.config.height + this.ball.displayHeight) {
+    /* 死亡判定：球必须真正向下掉出屏幕底部才算失败；
+       留一个球半径的余量，避免擦边瞬间误判 */
+    if (v.y > 0 && this.ball.y > this.sys.game.config.height + this.ballRadius) {
       this.loseGame();
     }
   }
   startGame() {
     this.gameStarted = true;
+    this.justStartedAt = this.time.now;
 
     if (this.htpOverlay) {
       this.htpOverlay.destroy(); // remove full container with all children
     }
 
-    this.ball.setVisible(true);
+    /* resetBall 内部会 setVisible(true) 并把球停在挡板上方等待玩家发球 */
     this.resetBall();
   }
 
