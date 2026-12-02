@@ -51,7 +51,7 @@
       "frictionAir": 0.012,
       "mass": 6,
       "radius": 44,
-      "speedScale": 0.10
+      "speedScale": 0.16
     },
     "pin": {
       "restitution": 0.12,

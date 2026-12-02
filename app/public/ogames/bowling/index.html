@@ -95,7 +95,7 @@
       audioVolume: { roll: 0.25, pin: 0.25, strike: 0.3, spare: 0.3 },
       mechanics: {
         lane: { widthFactor: 0.9, height: 1500, railMargin: 40 },
-        ball: { restitution: 0.05, friction: 0.02, frictionAir: 0.012, mass: 6, radius: 44, speedScale: 0.10 },
+        ball: { restitution: 0.05, friction: 0.02, frictionAir: 0.012, mass: 6, radius: 44, speedScale: 0.16 },
         pin: { restitution: 0.12, friction: 0.2, frictionAir: 0.002, mass: 0.5, width: 24, height: 92, scale: 0.3, rowSpacingY: 72, spacingX: 64 },
         detection: { tilt: 0.22, angularSpeed: 0.6, linearSpeed: 3.2, stopSpeed: 0.15, stopTicks: 60 }
       }
@@ -335,7 +335,8 @@
 
         // Pins + Ball
         this.setupPins(laneLeft, laneRight, topY + 220);
-        this.spawnBall(W / 2, bottomY - 80);
+        /* 球放在球道下部而非紧贴底端，给"向后拖拽发力"留出充足空间 */
+        this.spawnBall(W / 2, 200 + this.cfg.mechanics.lane.height * 0.7);
 
         // HUD + aim line
         this.createHUD();
@@ -351,6 +352,8 @@
 
         // Start overlay
         this.showHowToOverlay();
+        /* 暴露场景实例，便于自动化验证与调试（对玩家无影响） */
+        window.__bowling = this;
 
         // SFX on collisions
         this.matter.world.on('collisionstart', (evt) => {
@@ -459,7 +462,8 @@
         this.aimLine.beginPath(); this.aimLine.moveTo(start.x, start.y); this.aimLine.lineTo(end.x, end.y); this.aimLine.strokePath();
 
         const dist = Phaser.Math.Distance.Between(start.x, start.y, end.x, end.y);
-        const powerRatio = Phaser.Math.Clamp(dist / 800, 0, 1);
+        /* 满力拖拽距离与球下方可用空间匹配（520px），不再需要不切实际的 800px */
+        const powerRatio = Phaser.Math.Clamp(dist / 520, 0, 1);
         this.aimLine.lineStyle(6, 0x34d399, 0.9);
         this.aimLine.beginPath(); this.aimLine.moveTo(start.x, start.y);
         const mid = start.clone().lerp(end, powerRatio * 0.8);
@@ -477,7 +481,7 @@
         if (dist < 10) return;
         dir.normalize();
 
-        const power = Phaser.Math.Clamp(dist, 120, 1000);
+        const power = Phaser.Math.Clamp(dist, 120, 700);
         const speedScale = this.cfg.mechanics.ball.speedScale;
         this.ball.setVelocity(dir.x * power * speedScale, dir.y * power * speedScale);
         playIfExists(this, 'roll_sfx', this.cfg.audioVolume.roll);
@@ -623,7 +627,7 @@
       resetBallOnly() {
         const W = 1080;
         if (this.ball) this.ball.destroy();
-        this.spawnBall(W / 2, 200 + this.cfg.mechanics.lane.height - 80);
+        this.spawnBall(W / 2, 200 + this.cfg.mechanics.lane.height * 0.7);
       }
 
       finishGame() {
@@ -714,7 +718,7 @@
         const laneRight = W * 0.5 + (laneDisplayW) / 2 - this.cfg.mechanics.lane.railMargin;
         const topY = 200 + 10;
         this.setupPins(laneLeft, laneRight, topY + 220);
-        this.spawnBall(W / 2, 200 + this.cfg.mechanics.lane.height - 80);
+        this.spawnBall(W / 2, 200 + this.cfg.mechanics.lane.height * 0.7);
         this.snapshotStandingCount = this.pins.length;
 
         for (const box of this.hudTexts.frames) {
