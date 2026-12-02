@@ -66,6 +66,17 @@ export const GAMES: GameMeta[] = [
   { id: 'og-penalty', embed: 'penalty', open: true, name: '点球大战', desc: '点球对决：选角度力度射门，再切换守门员扑救，五轮定胜负。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '⚽' },
   { id: 'og-bowling', embed: 'bowling', open: true, name: '保龄球', desc: '十瓶保龄球：瞄准、蓄力、旋转一气呵成，全中 STRIKE 的手感最爽。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🎳' },
   { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> },
+  /* ---- 第二批开源补充（同为 sausi-7/games，MIT，资源全部本地化，无 CDN 依赖） ---- */
+  { id: 'og-6oct', embed: '6oct', open: true, name: '六角拼图', desc: '八边形瓷砖滑块：在有限的空位里挪动方块，把打乱的图案一步步复原，看着简单却极考验空间推理。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '⬡' },
+  { id: 'og-alien', embed: 'alien-battle', open: true, name: '异星围城', desc: '俯视角生存射击：外星虫群从四面八方涌来，边走位边开火，撑过一波又一波进攻。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '👽' },
+  { id: 'og-bubble', embed: 'bubble-shooter', open: true, name: '泡泡龙', desc: '经典泡泡射击：瞄准同色气泡射出去，三个连成一片就消除，别让气泡堆沉到底线。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🫧' },
+  { id: 'og-basketball', embed: 'basketball', open: true, name: '街头篮球', desc: '街机投篮：调整角度与力度把球投进篮筐，连中越多分越高，手感全靠手感。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏀' },
+  { id: 'og-carrace', embed: 'car-race', open: true, name: '极速车流', desc: '3D 公路飙车：在车流里穿行超车，撞车即结束，挑战能跑多远。', stack: 'Three.js · 开源', cat: '3D', glyph: '🚗' },
+  { id: 'og-pour', embed: 'colour-pour', open: true, name: '彩水分杯', desc: '把混在一起的彩色液体倒来倒去，同色归到同一杯即完成，是款越玩越上头的解压谜题。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🧪' },
+  { id: 'og-runner', embed: 'endless-runner', open: true, name: '无尽奔跑', desc: '横版无尽跑酷：跳过障碍、收集金币，速度越来越快，看你能撑到第几米。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🏃' },
+  { id: 'og-veggie', embed: 'fruit-merge', open: true, name: '蔬菜合成', desc: '合成大西瓜的蔬菜版：从甜菜一路合成到大白菜，落点决定一切，堆出边界就结束。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🥦' },
+  { id: 'og-wordle', embed: 'wordle', open: true, name: '单词猜猜', desc: '六次机会猜出隐藏英文单词：绿色位置对、黄色字母对位置错，每天一题越猜越上瘾。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🔤' },
+  { id: 'og-pingpong', embed: 'table-tennis', open: true, name: '乒乓对决', desc: '经典 Pong 对决：上下移动球拍接住来球，把球打过对手防线得分，先到目标分获胜。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏓' },
 ]
 
 const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
