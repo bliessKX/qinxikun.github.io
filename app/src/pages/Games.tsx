@@ -103,7 +103,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
      部分手机浏览器（尤其 iframe / 全屏切换后）(orientation:portrait) 不会同步刷新，
      导致横屏了提示还在、挡住 iframe 进不了游戏。 */
   const [portrait, setPortrait] = useState(false)
-  const frameRef = useRef<HTMLIFrameElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
   const src = meta.maps ? `${base}?map=${map}` : base
 
@@ -130,10 +130,11 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
     }
   }, [])
 
+  /* 全屏整个画面容器（含右下角按钮），全屏后按钮仍在、可再次点击退出，类似视频全屏 */
   const toggleFs = () => {
-    const el = frameRef.current
+    const el = stageRef.current
     if (!el) return
-    const anyEl = el as HTMLIFrameElement & { webkitRequestFullscreen?: () => void }
+    const anyEl = el as HTMLDivElement & { webkitRequestFullscreen?: () => void }
     try {
       if (document.fullscreenElement) {
         void document.exitFullscreen()
@@ -166,32 +167,38 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           ))}
         </div>
       )}
-      <div className={meta.maps ? 'cs-frame-wrap' : 'og-frame'}>
-        {meta.maps && (
-          <div className="cs-fsbar">
-            <span className="mono">点击画面锁定鼠标后用 WASD 移动、鼠标转向；手机端画面下方有虚拟摇杆</span>
-            <button type="button" className="cs-fsbtn" onClick={toggleFs}>
-              {fs ? '退出全屏' : '⛶ 全屏游玩'}
-            </button>
+      {meta.maps && (
+        <div className="cs-fsbar">
+          <span className="mono">点击画面锁定鼠标后用 WASD 移动、鼠标转向；手机端画面下方有虚拟摇杆</span>
+        </div>
+      )}
+      <div
+        ref={stageRef}
+        className={(meta.maps ? 'cs-frame' : 'og-frame') + (portrait && !fs ? ' is-rotating' : '')}>
+        <iframe
+          key={map}
+          src={src}
+          title={meta.name}
+          loading="lazy"
+          allow="pointer-lock; fullscreen; gamepad; autoplay"
+          allowFullScreen />
+        {/* 手机竖屏提示：JS 实测判定，横屏或全屏后立即移除，绝不挡住 iframe */}
+        {portrait && !fs && (
+          <div className="cs-rotate" role="note">
+            <b>请横屏游玩</b>
+            <span>横屏后点击画面开始行动；左手拇指推动移动，右手拇指滑动转视角</span>
           </div>
         )}
-        <div className={(meta.maps ? 'cs-frame' : 'og-frame') + (portrait && !fs ? ' is-rotating' : '')}>
-          <iframe
-            key={map}
-            ref={frameRef}
-            src={src}
-            title={meta.name}
-            loading="lazy"
-            allow="pointer-lock; fullscreen; gamepad; autoplay"
-            allowFullScreen />
-          {/* 手机竖屏提示：JS 实测判定，横屏或全屏后立即移除，绝不挡住 iframe */}
-          {portrait && !fs && (
-            <div className="cs-rotate" role="note">
-              <b>请横屏游玩</b>
-              <span>横屏后点击画面开始行动；左手拇指推动移动，右手拇指滑动转视角</span>
-            </div>
-          )}
-        </div>
+        {/* 右下角全屏按钮：对所有内嵌游戏生效；按钮在画面容器内，全屏后仍在可退出 */}
+        <button
+          type="button"
+          className="og-fsbtn"
+          onClick={toggleFs}
+          title={fs ? '退出全屏' : '全屏游玩'}
+          aria-label={fs ? '退出全屏' : '全屏游玩'}>
+          {fs ? '⛶' : '⛶'}
+          <span>{fs ? '退出全屏' : '全屏'}</span>
+        </button>
       </div>
     </>
   )
