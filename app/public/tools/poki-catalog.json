@@ -1,0 +1,808 @@
+{
+  "source": "https://poki.com/zh",
+  "crawledAt": "2026-12-01",
+  "total": 80,
+  "note": "Poki 游戏受 bot 风控与会话参数保护，官方 embed 端点已失效，无法直接内嵌到第三方站点。此清单仅作选型参考，请通过官方合作渠道授权。",
+  "games": [
+    {
+      "slug": "cryzen-io",
+      "title": "Cryzen.io",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/cryzen-io"
+    },
+    {
+      "slug": "blast-buddies",
+      "title": "Blast Buddies",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/blast-buddies"
+    },
+    {
+      "slug": "speed-stars",
+      "title": "Speed Stars",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/speed-stars"
+    },
+    {
+      "slug": "blockpost-2-0",
+      "title": "Blockpost 2.0",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/blockpost-2-0"
+    },
+    {
+      "slug": "subway-surfers-blast",
+      "title": "Subway Surfers Blast",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/subway-surfers-blast"
+    },
+    {
+      "slug": "basketball-stars",
+      "title": "Basketball Stars",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/basketball-stars"
+    },
+    {
+      "slug": "drift-boss",
+      "title": "Drift Boss",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/drift-boss"
+    },
+    {
+      "slug": "retro-bowl",
+      "title": "Retro Bowl",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/retro-bowl"
+    },
+    {
+      "slug": "stickman-hook",
+      "title": "Stickman Hook",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/stickman-hook"
+    },
+    {
+      "slug": "monkey-mart",
+      "title": "Monkey Mart",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/monkey-mart"
+    },
+    {
+      "slug": "blocky-blast-puzzle",
+      "title": "Blocky Blast Puzzle",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/blocky-blast-puzzle"
+    },
+    {
+      "slug": "level-devil",
+      "title": "Level Devil",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/level-devil"
+    },
+    {
+      "slug": "slime-keyboard-escape",
+      "title": "Slime Keyboard Escape",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/slime-keyboard-escape"
+    },
+    {
+      "slug": "talking-tom-gold-run",
+      "title": "Talking Tom Gold Run",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/talking-tom-gold-run"
+    },
+    {
+      "slug": "perfect-landing-plane-pilot",
+      "title": "Perfect Landing, Plane Pilot",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/perfect-landing-plane-pilot"
+    },
+    {
+      "slug": "hatch-your-pets",
+      "title": "Hatch Your Pets",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/hatch-your-pets"
+    },
+    {
+      "slug": "stickman-battle",
+      "title": "Stickman Battle",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/stickman-battle"
+    },
+    {
+      "slug": "dino-simulator",
+      "title": "Dino Simulator",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/dino-simulator"
+    },
+    {
+      "slug": "country-balls-world-war",
+      "title": "Country Balls World War",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/country-balls-world-war"
+    },
+    {
+      "slug": "super-dress",
+      "title": "Super Dress",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/super-dress"
+    },
+    {
+      "slug": "nuke-policy",
+      "title": "Nuke Policy",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/nuke-policy"
+    },
+    {
+      "slug": "count-control-legends",
+      "title": "Count Control Legends",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/count-control-legends"
+    },
+    {
+      "slug": "cat-ghost-hunter",
+      "title": "Cat Ghost Hunter",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/cat-ghost-hunter"
+    },
+    {
+      "slug": "war-of-sticks",
+      "title": "War of Sticks",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/war-of-sticks"
+    },
+    {
+      "slug": "rail-in-the-air",
+      "title": "Rail in the Air",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/rail-in-the-air"
+    },
+    {
+      "slug": "cat-pizza",
+      "title": "Cat Pizza",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/cat-pizza"
+    },
+    {
+      "slug": "heroes-league",
+      "title": "Heroes League",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/heroes-league"
+    },
+    {
+      "slug": "beauty-salon",
+      "title": "Beauty Salon",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/beauty-salon"
+    },
+    {
+      "slug": "blumgi-merge",
+      "title": "Blumgi Merge",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/blumgi-merge"
+    },
+    {
+      "slug": "build-league",
+      "title": "Build League",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/build-league"
+    },
+    {
+      "slug": "ragdoll-hit",
+      "title": "Ragdoll Hit",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/ragdoll-hit"
+    },
+    {
+      "slug": "dino-merge",
+      "title": "Dino Merge",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/dino-merge"
+    },
+    {
+      "slug": "snapstyle-dress-up",
+      "title": "SnapStyle Dress Up",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/snapstyle-dress-up"
+    },
+    {
+      "slug": "tunnel-rush",
+      "title": "Tunnel Rush",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/tunnel-rush"
+    },
+    {
+      "slug": "kick-the-buddy",
+      "title": "Kick The Buddy",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/kick-the-buddy"
+    },
+    {
+      "slug": "temple-run-2",
+      "title": "Temple Run 2",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/temple-run-2"
+    },
+    {
+      "slug": "voxel-wreck",
+      "title": "Voxel Wreck",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/voxel-wreck"
+    },
+    {
+      "slug": "tank-stars",
+      "title": "Tank Stars",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/tank-stars"
+    },
+    {
+      "slug": "prankster-3d",
+      "title": "Prankster 3D",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/prankster-3d"
+    },
+    {
+      "slug": "magic-battleground",
+      "title": "Magic Battleground",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/magic-battleground"
+    },
+    {
+      "slug": "cars-racing-masters",
+      "title": "Cars Racing Masters",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/cars-racing-masters"
+    },
+    {
+      "slug": "poor-bunny",
+      "title": "Poor Bunny",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/poor-bunny"
+    },
+    {
+      "slug": "my-perfect-hotel",
+      "title": "My Perfect Hotel",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/my-perfect-hotel"
+    },
+    {
+      "slug": "hill-climb-racing-lite",
+      "title": "Hill Climb Racing Lite",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/hill-climb-racing-lite"
+    },
+    {
+      "slug": "fish-to-survive",
+      "title": "Fish to Survive",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/fish-to-survive"
+    },
+    {
+      "slug": "catch-a-pet",
+      "title": "Catch a Pet",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/catch-a-pet"
+    },
+    {
+      "slug": "undead-slayer",
+      "title": "Undead Slayer",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/undead-slayer"
+    },
+    {
+      "slug": "slice-master",
+      "title": "Slice Master",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/slice-master"
+    },
+    {
+      "slug": "minefun-io",
+      "title": "MineFun.io",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/minefun-io"
+    },
+    {
+      "slug": "tiger-tank-2",
+      "title": "Tiger Tank 2",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/tiger-tank-2"
+    },
+    {
+      "slug": "sea-catcher",
+      "title": "Sea Catcher",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/sea-catcher"
+    },
+    {
+      "slug": "neon-challenge-legends",
+      "title": "Neon Challenge Legends",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/neon-challenge-legends"
+    },
+    {
+      "slug": "skill-knight",
+      "title": "Skill Knight",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/skill-knight"
+    },
+    {
+      "slug": "bounce-ball",
+      "title": "Bounce Ball",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/bounce-ball"
+    },
+    {
+      "slug": "planet-destruction",
+      "title": "Planet Destruction",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/planet-destruction"
+    },
+    {
+      "slug": "merge-blast",
+      "title": "Merge Blast",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/merge-blast"
+    },
+    {
+      "slug": "you-monster",
+      "title": "You Monster!",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/you-monster"
+    },
+    {
+      "slug": "under-the-red-sky",
+      "title": "Under the Red Sky",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/under-the-red-sky"
+    },
+    {
+      "slug": "plane-wars",
+      "title": "Plane Wars",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/plane-wars"
+    },
+    {
+      "slug": "blacktop-police-chase",
+      "title": "Blacktop Police Chase",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/blacktop-police-chase"
+    },
+    {
+      "slug": "blaze-drifter",
+      "title": "Blaze Drifter",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/blaze-drifter"
+    },
+    {
+      "slug": "stick-rush",
+      "title": "Stick Rush",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/stick-rush"
+    },
+    {
+      "slug": "battle-blast",
+      "title": "Battle Blast",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/battle-blast"
+    },
+    {
+      "slug": "crazy-cars",
+      "title": "Crazy Cars",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/crazy-cars"
+    },
+    {
+      "slug": "funny-shooter-2",
+      "title": "Funny Shooter 2",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/funny-shooter-2"
+    },
+    {
+      "slug": "car-machines",
+      "title": "Car Machines",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/car-machines"
+    },
+    {
+      "slug": "drive-mad",
+      "title": "Drive Mad",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/drive-mad"
+    },
+    {
+      "slug": "rainbow-obby",
+      "title": "Rainbow Obby",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/rainbow-obby"
+    },
+    {
+      "slug": "tds-tower-destiny-survive",
+      "title": "Tower Destiny Survive",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/tds-tower-destiny-survive"
+    },
+    {
+      "slug": "theft-city",
+      "title": "Theft City",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/theft-city"
+    },
+    {
+      "slug": "vectaria-io",
+      "title": "Vectaria.io",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/vectaria-io"
+    },
+    {
+      "slug": "reroute",
+      "title": "Reroute",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/reroute"
+    },
+    {
+      "slug": "anthill-wars",
+      "title": "Anthill Wars",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/anthill-wars"
+    },
+    {
+      "slug": "tear-blocks-down",
+      "title": "Tear Blocks Down",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/tear-blocks-down"
+    },
+    {
+      "slug": "huggy-wuggy-shooter",
+      "title": "Huggy Wuggy Shooter",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/huggy-wuggy-shooter"
+    },
+    {
+      "slug": "eggsplosion",
+      "title": "Eggsplosion",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/eggsplosion"
+    },
+    {
+      "slug": "vortellas-dress-up",
+      "title": "Vortella's Dress Up",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/vortellas-dress-up"
+    },
+    {
+      "slug": "fish-eat-fish",
+      "title": "Fish Eat Fish",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/fish-eat-fish"
+    },
+    {
+      "slug": "bacon-survivor",
+      "title": "Bacon Survivor",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/bacon-survivor"
+    },
+    {
+      "slug": "castle-defender-saga",
+      "title": "Castle Defender Saga",
+      "categories": [
+        "射击游戏",
+        "双人游戏",
+        "技巧游戏"
+      ],
+      "url": "https://poki.com/zh/g/castle-defender-saga"
+    }
+  ]
+}
