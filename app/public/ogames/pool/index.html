@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>冲线台球 · 8 Ball</title>
+<style>
+  :root{
+    --felt:#0b6b4f; --felt-d:#085341; --wood:#5a2f18; --wood-l:#8a4f2a;
+    --ink:#f4ecdc; --dim:#b9c9bf; --amber:#f0b64a; --line:rgba(244,236,220,.16);
+    --panel:#101a16;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(120% 100% at 50% 0%,#16241d 0%,#0b110e 70%);
+    color:var(--ink); font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex; align-items:center; justify-content:center; padding:14px;
+    -webkit-user-select:none; user-select:none; touch-action:none;
+  }
+  .wrap{width:min(1000px,100%); display:flex; flex-direction:column; gap:12px}
+  header{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+  .brand{font-weight:800; letter-spacing:.04em; font-size:17px}
+  .brand small{font-weight:500; color:var(--dim); font-size:11px; margin-left:8px; letter-spacing:.12em}
+  .spacer{flex:1}
+  .seg{display:flex; border:1px solid var(--line); border-radius:999px; padding:3px; gap:3px; background:rgba(255,255,255,.03)}
+  .seg button{
+    border:0; background:transparent; color:var(--dim); font:inherit; font-size:12px;
+    padding:6px 14px; border-radius:999px; cursor:pointer; transition:.15s;
+  }
+  .seg button.on{background:var(--amber); color:#231405; font-weight:700}
+  .btn{
+    border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--ink);
+    font:inherit; font-size:12px; padding:7px 14px; border-radius:10px; cursor:pointer; transition:.15s;
+  }
+  .btn:hover{border-color:var(--amber); color:var(--amber)}
+  /* 球桌 */
+  .rail{
+    position:relative; padding:26px; border-radius:22px;
+    background:
+      linear-gradient(180deg,var(--wood-l),var(--wood) 40%,#3e2010),
+      repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 3px,transparent 3px 7px);
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 2px 0 rgba(255,255,255,.12), inset 0 -3px 8px rgba(0,0,0,.5);
+  }
+  .rail::before{content:"";position:absolute;inset:15px;border-radius:14px;border:2px solid rgba(0,0,0,.45);pointer-events:none}
+  canvas{display:block; width:100%; height:auto; aspect-ratio:2/1; border-radius:8px; background:var(--felt); cursor:crosshair; touch-action:none}
+  /* HUD */
+  .hud{display:flex; gap:10px; flex-wrap:wrap; align-items:stretch}
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:10px 14px; min-width:0;
+  }
+  .turn{display:flex; align-items:center; gap:10px; flex:1 1 260px}
+  .dot{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 -2px 3px rgba(0,0,0,.4)}
+  .turn b{font-size:14px}
+  .turn span{font-size:11.5px;color:var(--dim)}
+  .msg{flex:2 1 320px; font-size:12.5px; color:var(--dim); display:flex; align-items:center}
+  .msg span{line-height:1.6}
+  .msg b{color:var(--amber)}
+  .power{flex:0 0 190px; display:flex; flex-direction:column; justify-content:center; gap:6px}
+  .power .lab{display:flex; justify-content:space-between; font-size:11px; color:var(--dim)}
+  .bar{height:9px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5fd39a,var(--amber),#e2553e);transition:width .05s}
+  .legend{font-size:11px;color:var(--dim);line-height:1.6}
+  .legend b{color:var(--ink)}
+  @media (max-width:560px){
+    .rail{padding:16px} .rail::before{inset:8px}
+    .brand{font-size:15px} .card{padding:8px 10px}
+    .power{flex:1 1 100%}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">冲线台球 <small>8 BALL · PHYSICS POOL</small></div>
+      <div class="spacer"></div>
+      <div class="seg" id="mode">
+        <button data-mode="pve" class="on">人机对战</button>
+        <button data-mode="pvp">双人对战</button>
+      </div>
+      <button class="btn" id="restart">重新开球</button>
+      <button class="btn" id="help">规则</button>
+    </header>
+
+    <div class="rail">
+      <canvas id="table" width="1000" height="500" aria-label="台球桌"></canvas>
+    </div>
+
+    <div class="hud">
+      <div class="card turn">
+        <span class="dot" id="turnDot"></span>
+        <div><b id="turnName">玩家</b><br/><span id="turnGroup">等待开球</span></div>
+      </div>
+      <div class="card msg" id="msg">按住并<b>向后拖拽</b>瞄准蓄力，松手击球。虚线是预测轨迹。</div>
+      <div class="card power">
+        <div class="lab"><span>力度</span><span id="powerTxt">0%</span></div>
+        <div class="bar"><i id="powerBar"></i></div>
+      </div>
+    </div>
+    <div class="legend" id="legend">
+      <b>玩法</b>：全色 1–7 / 花色 9–15，先清空自己一组再打进 <b>8 号黑球</b>获胜。进球续杆，空杆换人；白球落袋判犯规，对手从开球点自由球。
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>

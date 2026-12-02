@@ -77,6 +77,7 @@ export const GAMES: GameMeta[] = [
   { id: 'og-veggie', embed: 'fruit-merge', open: true, name: '蔬菜合成', desc: '合成大西瓜的蔬菜版：从甜菜一路合成到大白菜，落点决定一切，堆出边界就结束。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🥦' },
   { id: 'og-wordle', embed: 'wordle', open: true, name: '单词猜猜', desc: '六次机会猜出隐藏英文单词：绿色位置对、黄色字母对位置错，每天一题越猜越上瘾。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🔤' },
   { id: 'og-pingpong', embed: 'table-tennis', open: true, name: '乒乓对决', desc: '经典 Pong 对决：上下移动球拍接住来球，把球打过对手防线得分，先到目标分获胜。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏓' },
+  { id: 'pool', embed: 'pool', name: '冲线台球', desc: '8 球台球：真实物理碰撞与库边反弹，向后拖拽蓄力并实时预览击球轨迹；白球固定开球点，全色/花色分组，先清台再打进黑八获胜。支持人机对战与双人轮流。', stack: 'Canvas 2D · 自研物理', cat: '体育', glyph: '🎱', credit: '原创实现：球-球弹性碰撞、库边反弹、滚动摩擦与轨迹预测均为自研' },
 ]
 
 const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
