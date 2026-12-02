@@ -11,9 +11,10 @@
   const R = 13                 // 球半径
   const FRICTION = 0.988       // 每子步速度衰减（滚动摩擦）
   const STOP = 0.06            // 停止速度阈值
-  const WALL_REST = 0.82       // 库边恢复系数
-  const BALL_REST = 0.94       // 球间恢复系数
-  const SUBSTEPS = 4           // 每帧子步数（碰撞稳定性）
+  const WALL_REST = 0.78       // 库边法向恢复系数（真实胶边约 0.6~0.8）
+  const CUSH_TANGENT = 0.95    // 库边切向摩擦：沿库边滑动会损失少量速度
+  const BALL_REST = 0.94       // 球间恢复系数（酚醛树脂球约 0.92~0.96）
+  const SUBSTEPS = 6           // 每帧子步数（高速时不穿透）
   const POCKET_R = 22          // 袋口半径
   const BREAK_X = 280, BREAK_Y = H / 2   // 白球固定开球点
 
@@ -60,6 +61,7 @@
   // ---- 游戏状态 ----
   const S = {
     mode: 'pve',            // pve | pvp
+    level: 2,               // AI 难度索引（默认 中级）
     turn: 0,                // 0 / 1
     names: ['你', '电脑'],
     groups: [null, null],    // 'solid' | 'stripe'
@@ -76,7 +78,7 @@
 
   const $ = (id) => document.getElementById(id)
   const els = {
-    mode: $('mode'), restart: $('restart'), help: $('help'),
+    mode: $('mode'), diff: $('diff'), restart: $('restart'), help: $('help'),
     turnDot: $('turnDot'), turnName: $('turnName'), turnGroup: $('turnGroup'),
     msg: $('msg'), powerBar: $('powerBar'), powerTxt: $('powerTxt'), legend: $('legend'),
   }
@@ -176,14 +178,27 @@
       }
       if (b.pocketed) { active = true; continue }
 
-      // 库边反弹（袋口附近留缺口，避免贴袋反弹）
-      let nearPocket = pockets.some(pk => Math.abs(b.x - pk.x) < POCKET_R + 2 || Math.abs(b.y - pk.y) < POCKET_R + 2)
-      if (!nearPocket) {
-        if (b.x - b.r < L) { b.x = L + b.r; b.vx = Math.abs(b.vx) * WALL_REST }
-        else if (b.x + b.r > RT) { b.x = RT - b.r; b.vx = -Math.abs(b.vx) * WALL_REST }
-        if (b.y - b.r < T) { b.y = T + b.r; b.vy = Math.abs(b.vy) * WALL_REST }
-        else if (b.y + b.r > B) { b.y = B - b.r; b.vy = -Math.abs(b.vy) * WALL_REST }
+      // 库边反弹：逐边判断，仅在本边袋口附近留缺口（旧版整表判断会让整条库失效）
+      const MOUTH = POCKET_R + 4
+      if (b.x - b.r < L) {
+        const gap = pockets.some(pk => Math.abs(pk.x - L) < 12 && Math.abs(b.y - pk.y) < MOUTH)
+        if (!gap) { b.x = L + b.r; b.vx = Math.abs(b.vx) * WALL_REST; b.vy *= CUSH_TANGENT }
+      } else if (b.x + b.r > RT) {
+        const gap = pockets.some(pk => Math.abs(pk.x - RT) < 12 && Math.abs(b.y - pk.y) < MOUTH)
+        if (!gap) { b.x = RT - b.r; b.vx = -Math.abs(b.vx) * WALL_REST; b.vy *= CUSH_TANGENT }
       }
+      if (b.y - b.r < T) {
+        const gap = pockets.some(pk => Math.abs(pk.y - T) < 14 && Math.abs(b.x - pk.x) < MOUTH)
+        if (!gap) { b.y = T + b.r; b.vy = Math.abs(b.vy) * WALL_REST; b.vx *= CUSH_TANGENT }
+      } else if (b.y + b.r > B) {
+        const gap = pockets.some(pk => Math.abs(pk.y - B) < 14 && Math.abs(b.x - pk.x) < MOUTH)
+        if (!gap) { b.y = B - b.r; b.vy = -Math.abs(b.vy) * WALL_REST; b.vx *= CUSH_TANGENT }
+      }
+      // 兜底：万一穿越库边，强制拉回台面，绝不允许飞出画面
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * WALL_REST }
+      else if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * WALL_REST }
+      if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * WALL_REST }
+      else if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * WALL_REST }
       if (b.vx || b.vy) active = true
     }
 
@@ -289,10 +304,25 @@
   }
 
   // ---- AI ----
+  // ---- AI 难度 ----
+  // jitter: 瞄准角度扰动（弧度）；cutMin: 接受的最小切球余弦（越大越挑）；
+  // powErr: 力度随机误差；topN: 从最优前 N 个候选里随机挑（>1 会选次优球路）；
+  // checkPath: 是否检查路径遮挡（新手不看遮挡，常打被挡的球）
+  const AI_LEVELS = [
+    { name: '新手', jitter: 0.20,  cutMin: 0.70, powErr: 0.22,  topN: 4, checkPath: false, delay: [1100, 1900] },
+    { name: '初级', jitter: 0.11,  cutMin: 0.60, powErr: 0.16,  topN: 3, checkPath: true,  delay: [900, 1500] },
+    { name: '中级', jitter: 0.055, cutMin: 0.50, powErr: 0.10,  topN: 2, checkPath: true,  delay: [800, 1300] },
+    { name: '高级', jitter: 0.028, cutMin: 0.42, powErr: 0.06,  topN: 2, checkPath: true,  delay: [700, 1100] },
+    { name: '大师', jitter: 0.012, cutMin: 0.34, powErr: 0.035, topN: 1, checkPath: true,  delay: [600, 1000] },
+    { name: '地狱', jitter: 0.004, cutMin: 0.26, powErr: 0.015, topN: 1, checkPath: true,  delay: [450, 850] },
+  ]
+
   function maybeAI() {
     clearTimeout(S.aiTimer)
     if (S.mode !== 'pve' || S.turn !== 1 || S.phase !== 'aim') return
-    S.aiTimer = setTimeout(aiMove, 650)
+    const LV = AI_LEVELS[S.level]
+    const wait = LV.delay[0] + Math.random() * (LV.delay[1] - LV.delay[0])
+    S.aiTimer = setTimeout(aiMove, wait)
   }
 
   function pathClear(a, b, ignore) {
@@ -312,12 +342,14 @@
 
   function aiMove() {
     if (S.phase !== 'aim' || S.turn !== 1) return
+    const LV = AI_LEVELS[S.level]
     const myGroup = S.groups[1]
     let targets = balls.filter(b => !b.pocketed && b.n !== 0 &&
       (S.opened ? (myGroup ? b.group === myGroup || (clearedFor(1) && b.n === 8) : true) : true))
     if (!targets.length) targets = balls.filter(b => !b.pocketed && b.n === 8)
 
-    let best = null
+    // 枚举「目标球 × 袋口」的 ghost ball 候选
+    const cands = []
     for (const ball of targets) {
       for (const pk of pockets) {
         const tx = pk.x - ball.x, ty = pk.y - ball.y
@@ -326,16 +358,22 @@
         const ghost = { x: ball.x - ux * 2 * R, y: ball.y - uy * 2 * R }
         const dx = ghost.x - cue.x, dy = ghost.y - cue.y
         const dl = Math.hypot(dx, dy) || 1
-        if (!pathClear(cue, ghost, ball) || !pathClear(ball, pk, cue)) continue
-        const cut = Math.abs(ux * (dx / dl) + uy * (dy / dl)) // 越接近1越正
+        const cut = Math.abs(ux * (dx / dl) + uy * (dy / dl)) // 越接近 1 越是正杆
+        if (cut < LV.cutMin) continue
+        // 低难度不检查遮挡：会瞄准被挡住的球路（真实失误）
+        if (LV.checkPath && (!pathClear(cue, ghost, ball) || !pathClear(ball, pk, cue))) continue
         const score = cut * 120 - tl * 0.12 - dl * 0.05
-        if (cut < 0.45) continue
-        if (!best || score > best.score) best = { ball, pk, dx: dx / dl, dy: dy / dl, dl, score }
+        cands.push({ ball, pk, dx: dx / dl, dy: dy / dl, dl, score })
       }
     }
 
-    if (!best) {
-      // 没把握就朝最近的目标球轻推
+    let best
+    if (cands.length) {
+      cands.sort((a, b) => b.score - a.score)
+      // 低难度会从前几个候选里随机挑，可能走次优球路
+      best = cands[Math.floor(Math.random() * Math.min(cands.length, LV.topN))]
+    } else {
+      // 没有合格球路：朝最近目标球轻推（防守思路）
       let nearest = null, nd = 1e9
       for (const ball of targets) {
         const d = Math.hypot(ball.x - cue.x, ball.y - cue.y)
@@ -346,12 +384,12 @@
       best = { dx: dx / dl, dy: dy / dl, dl }
     }
 
-    // 难度：方向加小扰动，力量按距离计算并带随机
-    const jitter = (Math.random() - 0.5) * 0.06
+    // 难度决定误差量
+    const jitter = (Math.random() - 0.5) * LV.jitter
     const ca = Math.cos(jitter), sa = Math.sin(jitter)
     const ex = best.dx * ca - best.dy * sa
     const ey = best.dx * sa + best.dy * ca
-    const power = Math.max(0.35, Math.min(0.95, 0.4 + best.dl / 900 + (Math.random() - 0.5) * 0.12))
+    const power = Math.max(0.3, Math.min(0.95, 0.4 + best.dl / 900 + (Math.random() - 0.5) * LV.powErr))
     shoot(ex, ey, power)
   }
 
@@ -463,15 +501,15 @@
     ctx.restore()
   }
 
-  // 预测：在物理副本上积分，直到首次撞球或撞库
+  // 预测：在物理副本上积分，白球撞球即止；撞库则按同一恢复系数反射并继续（最多 2 次反弹）
   function simulate(source, dx, dy, speed) {
     const ghost = balls.map(b => ({ ...b }))
     const c = ghost.find(b => b.n === 0)
     c.vx = dx * speed; c.vy = dy * speed
     const path = []
-    let hit = null, target = null, tx = 0, ty = 0
+    let hit = null, target = null, tx = 0, ty = 0, rails = 0
     const dt = 1 / SUBSTEPS
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 620 && rails <= 2; i++) {
       // 只推进白球
       c.x += c.vx * dt; c.y += c.vy * dt
       c.vx *= Math.pow(FRICTION, dt); c.vy *= Math.pow(FRICTION, dt)
@@ -489,10 +527,16 @@
         }
       }
       if (hit) break
-      // 撞库/袋
+      // 袋口
       const inPocket = pockets.some(pk => Math.hypot(c.x - pk.x, c.y - pk.y) < POCKET_R)
       if (inPocket) break
-      if (c.x - R < L || c.x + R > RT || c.y - R < T || c.y + R > B) break
+      // 撞库：反射并继续（与 physicsStep 同参数）
+      let bounced = false
+      if (c.x - R < L) { c.x = L + R; c.vx = Math.abs(c.vx) * WALL_REST; c.vy *= CUSH_TANGENT; bounced = true }
+      else if (c.x + R > RT) { c.x = RT - R; c.vx = -Math.abs(c.vx) * WALL_REST; c.vy *= CUSH_TANGENT; bounced = true }
+      if (c.y - R < T) { c.y = T + R; c.vy = Math.abs(c.vy) * WALL_REST; c.vx *= CUSH_TANGENT; bounced = true }
+      else if (c.y + R > B) { c.y = B - R; c.vy = -Math.abs(c.vy) * WALL_REST; c.vx *= CUSH_TANGENT; bounced = true }
+      if (bounced) rails++
     }
     return { path, hit, target, tx, ty }
   }
@@ -512,11 +556,18 @@
   }
 
   // ---- UI 事件 ----
+  els.diff.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-lv]'); if (!btn) return
+    S.level = +btn.dataset.lv
+    ;[...els.diff.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b === btn))
+    setMsg(`电脑难度已切换为 <b>${AI_LEVELS[S.level].name}</b>。`)
+  })
   els.mode.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-mode]'); if (!btn) return
     S.mode = btn.dataset.mode
     S.names = S.mode === 'pve' ? ['你', '电脑'] : ['玩家 1', '玩家 2']
     ;[...els.mode.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b === btn))
+    els.diff.style.display = S.mode === 'pve' ? '' : 'none'
     els.legend.innerHTML = S.mode === 'pve'
       ? '<b>玩法</b>：全色 1–7 / 花色 9–15，先清空自己一组再打进 <b>8 号黑球</b>获胜。进球续杆，空杆换人；白球落袋判犯规，对手自由球。'
       : '<b>双人玩法</b>：两人轮流击球，规则同上。把手机/鼠标交给对方即可。'
@@ -525,11 +576,12 @@
   els.restart.addEventListener('click', resetGame)
   els.help.addEventListener('click', () => {
     window.alert('【冲线台球 · 简易 8 球规则】\n\n' +
-      '1. 按住球桌向后拖拽：方向为击球方向，拖得越远力量越大，松手击球。虚线为预测轨迹。\n' +
+      '1. 按住球桌向后拖拽：方向为击球方向，拖得越远力量越大，松手击球。虚线为预测轨迹（含库边反弹，最多预览两次反弹）。\n' +
       '2. 开球后第一个进的球决定双方球组（全色 1–7 / 花色 9–15）。\n' +
       '3. 打进自己的球可继续；空杆或打进对方的球则换人。\n' +
       '4. 白球落袋为犯规，对手从开球点打自由球。\n' +
-      '5. 先清空自己一组，再打进 8 号黑球即获胜；提前打进 8 号或打 8 号时白球落袋则判负。')
+      '5. 先清空自己一组，再打进 8 号黑球即获胜；提前打进 8 号或打 8 号时白球落袋则判负。\n\n' +
+      '【电脑难度】新手/初级：瞄不准、常失误；中级/高级：正常水准；大师/地狱：角度力量都极准，慎入。')
   })
 
   // ---- 启动 ----

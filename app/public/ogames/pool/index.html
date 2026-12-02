@@ -29,6 +29,9 @@
     padding:6px 14px; border-radius:999px; cursor:pointer; transition:.15s;
   }
   .seg button.on{background:var(--amber); color:#231405; font-weight:700}
+  .seg.diff button{padding:5px 10px; font-size:11.5px}
+  .seg.diff button.on{background:#e2553e; color:#fff}
+  .seg.diff button:not(.on):hover{color:var(--amber)}
   .btn{
     border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--ink);
     font:inherit; font-size:12px; padding:7px 14px; border-radius:10px; cursor:pointer; transition:.15s;
@@ -78,6 +81,14 @@
       <div class="seg" id="mode">
         <button data-mode="pve" class="on">人机对战</button>
         <button data-mode="pvp">双人对战</button>
+      </div>
+      <div class="seg diff" id="diff" role="group" aria-label="电脑难度">
+        <button data-lv="0">新手</button>
+        <button data-lv="1">初级</button>
+        <button data-lv="2" class="on">中级</button>
+        <button data-lv="3">高级</button>
+        <button data-lv="4">大师</button>
+        <button data-lv="5">地狱</button>
       </div>
       <button class="btn" id="restart">重新开球</button>
       <button class="btn" id="help">规则</button>
