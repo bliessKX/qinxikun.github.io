@@ -41,25 +41,28 @@ export interface GameMeta {
 }
 
 export const GAMES: GameMeta[] = [
-  { id: 'stardew', name: '星露谷 · 农场', desc: '纯前端农场模拟：操控像素农夫在网格田里走动，翻地 / 播种 / 浇水 / 收获，每天除草推进任务，还能捉蝴蝶、水边捞虾、钓鱼、下矿，四季轮回进度存本地。', stack: '原生 JS + CSS', cat: '模拟', glyph: '🌾' },
-  { id: 'fishing', name: '钓鱼模拟器', desc: '按住蓄力甩竿、越远水越深，鱼群剪影游动，晴雨天气影响咬钩，12 种鱼四档稀有度全进图鉴，雨燕鱼只在雨天出没。', stack: 'Phaser 3', cat: '模拟', glyph: '🎣' },
-  { id: 'happy', name: '开心消消乐', desc: '动物图片版三消：滑动或点选交换相邻动物，凑成三个相同即消除，连锁下落翻倍计分，卡死自动重排。', stack: '原生 JS + CSS', cat: '逻辑', glyph: '🐾' },
-  { id: 'snake', name: '贪吃蛇', desc: '经典贪吃蛇：方向键或滑动屏幕转向，吃苹果变长提速，撞墙咬尾即止。', stack: 'Canvas 2D', cat: '逻辑', glyph: '🐍' },
-  { id: 'g2048', name: '2048', desc: '滑动合并数字，相同数字相遇翻倍，合成 2048 即胜利，还能继续冲分。', stack: 'Canvas 2D', cat: '逻辑', glyph: '🔢' },
-  { id: 'mines', name: '扫雷', desc: '9×9 十颗雷：点按翻开、长按或右键插旗，首击必安全，计时挑战最快排雷。', stack: 'Canvas 2D', cat: '逻辑', glyph: '💣' },
-  { id: 'platformer', name: '平台跳跃', desc: '横版闯关：99 关程序化生成，平台越来越窄、跳距越来越极限，进度自动保存下次接着玩；收集金币、躲开尖刺、抵达旗帜。手机有专属虚拟按键。', stack: 'Phaser 3', cat: '街机', glyph: '🧱' },
-  { id: 'shooter', name: '星河突击', desc: '太空射击：手指按住哪里战机就飞向哪里，按住自动开火，迎击俯冲敌机编队。', stack: 'Phaser 3', cat: '街机', glyph: '▲' },
-  { id: 'slingshot', name: '弹弓堡垒', desc: '愤怒的小鸟式物理弹射：拉开弹弓轰塌木架，把据守的目标全部击落，三关难度递进。', stack: 'Matter.js', cat: '物理', glyph: '➤' },
-  { id: 'stack3d', name: '3D 物理叠塔', desc: '吊臂来回摆动，看准时机放下方块；落点偏移的部分被真实刚体切成碎块掉落，塔越叠越窄，考验手稳。', stack: 'Rapier + Three.js', cat: '物理', glyph: '🗼' },
-  { id: 'runner3d', name: '数据流跑酷', desc: '3D 无尽跑酷：在三条数据轨道间左右切换，躲避迎面而来的防火墙方块，越跑越快。', stack: 'Three.js', cat: '3D', glyph: '◱' },
+  { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> , portraitGame: true },
+  /* ---- 第二批开源补充（同为 sausi-7/games，MIT，资源全部本地化，无 CDN 依赖） ---- */
+  { id: 'pool', embed: 'pool', name: '冲线台球', desc: '8 球台球：真实物理碰撞与库边反弹，向后拖拽蓄力并实时预览击球轨迹；白球固定开球点，全色/花色分组，先清台再打进黑八获胜。支持人机对战与双人轮流。', stack: 'Canvas 2D · 自研物理', cat: '体育', glyph: '🎱', credit: '原创实现：球-球弹性碰撞、库边反弹、滚动摩擦与轨迹预测均为自研' },
   { id: 'racer3d', name: '3D 赛车', desc: '地平线之夜：草坡河流环绕赛道，驶出路面即报废，撞车累积车损超 80% 车辆报废，氮气罐与漂移充能。', stack: 'Three.js', cat: '3D', glyph: '🏎️' },
+  { id: 'platformer', name: '平台跳跃', desc: '横版闯关：99 关程序化生成，平台越来越窄、跳距越来越极限，进度自动保存下次接着玩；收集金币、躲开尖刺、抵达旗帜。手机有专属虚拟按键。', stack: 'Phaser 3', cat: '街机', glyph: '🧱' },
   { id: 'cs3d', embed: 'cs3d', name: 'cs模拟', desc: '第一人称潜入射击（几猫国产3A内核）：潜入目标区域，切断三处通信中继，躲开机械守卫增援，抵达撤离点，按耗时与命中率评出行动评级。三张地图可切换。', stack: 'Three.js · 单文件 3D', cat: '3D', glyph: '🎯', credit: '几猫国产3A大作（jimao-3a）原生内核 · 注入式扩展地图', maps: [
     { id: 'port', name: '雨夜港区', desc: '原生主地图：码头堆场、仓库与龙门吊下的夜战，四号泊位撤离艇接应。' },
     { id: 'desert', name: '沙漠小镇', desc: '正午烈日下的土坯房小镇、加油棚与集市货堆，撤离车在镇口待命。' },
     { id: 'ship', name: '海上货轮', desc: '黄昏海面：一艘被劫持的远洋货轮，在集装箱堆、驾驶台与桅杆之间潜入。' },
   ] },
+  { id: 'stardew', name: '星露谷 · 农场', desc: '纯前端农场模拟：操控像素农夫在网格田里走动，翻地 / 播种 / 浇水 / 收获，每天除草推进任务，还能捉蝴蝶、水边捞虾、钓鱼、下矿，四季轮回进度存本地。', stack: '原生 JS + CSS', cat: '模拟', glyph: '🌾' },
+  { id: 'fishing', name: '钓鱼模拟器', desc: '按住蓄力甩竿、越远水越深，鱼群剪影游动，晴雨天气影响咬钩，12 种鱼四档稀有度全进图鉴，雨燕鱼只在雨天出没。', stack: 'Phaser 3', cat: '模拟', glyph: '🎣' },
+  { id: 'shooter', name: '星河突击', desc: '太空射击：手指按住哪里战机就飞向哪里，按住自动开火，迎击俯冲敌机编队。', stack: 'Phaser 3', cat: '街机', glyph: '▲' },
+  { id: 'slingshot', name: '弹弓堡垒', desc: '愤怒的小鸟式物理弹射：拉开弹弓轰塌木架，把据守的目标全部击落，三关难度递进。', stack: 'Matter.js', cat: '物理', glyph: '➤' },
+  { id: 'stack3d', name: '3D 物理叠塔', desc: '吊臂来回摆动，看准时机放下方块；落点偏移的部分被真实刚体切成碎块掉落，塔越叠越窄，考验手稳。', stack: 'Rapier + Three.js', cat: '物理', glyph: '🗼' },
+  { id: 'runner3d', name: '数据流跑酷', desc: '3D 无尽跑酷：在三条数据轨道间左右切换，躲避迎面而来的防火墙方块，越跑越快。', stack: 'Three.js', cat: '3D', glyph: '◱' },
   { id: 'balloon', name: '体感打气球', desc: '打开摄像头，用头部的移动控制飞针去顶飘起来的气球；没有摄像头时手指滑动同样能玩。', stack: 'MediaPipe + Canvas', cat: '体感', glyph: '◎' },
   /* ---- 开源精选（sausi-7/games，MIT License，iframe 原样内嵌） ---- */
+  { id: 'snake', name: '贪吃蛇', desc: '经典贪吃蛇：方向键或滑动屏幕转向，吃苹果变长提速，撞墙咬尾即止。', stack: 'Canvas 2D', cat: '逻辑', glyph: '🐍' },
+  { id: 'g2048', name: '2048', desc: '滑动合并数字，相同数字相遇翻倍，合成 2048 即胜利，还能继续冲分。', stack: 'Canvas 2D', cat: '逻辑', glyph: '🔢' },
+  { id: 'mines', name: '扫雷', desc: '9×9 十颗雷：点按翻开、长按或右键插旗，首击必安全，计时挑战最快排雷。', stack: 'Canvas 2D', cat: '逻辑', glyph: '💣' },
+  { id: 'happy', name: '开心消消乐', desc: '动物图片版三消：滑动或点选交换相邻动物，凑成三个相同即消除，连锁下落翻倍计分，卡死自动重排。', stack: '原生 JS + CSS', cat: '逻辑', glyph: '🐾' },
   { id: 'og-pacman', embed: 'pacman', open: true, name: '吃豆人', desc: '经典街机：在迷宫里吃掉全部豆子，躲开四只幽灵，吃到能量豆可以反杀。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🟡' },
   { id: 'og-tetris', embed: 'tetris', open: true, name: '俄罗斯方块', desc: '经典落块消除：旋转拼放七种方块填满整行，行的消除越快得分越高。', stack: 'HTML5 · 开源', cat: '逻辑', glyph: '▦' , portraitGame: true },
   { id: 'og-sudoku', embed: 'sudoku', open: true, name: '数独', desc: '9×9 数独填字：每行每列每宫 1-9 不重复，多难度可选，考验推理。', stack: 'HTML5 · 开源', cat: '逻辑', glyph: '9️⃣' , portraitGame: true },
@@ -76,8 +79,6 @@ export const GAMES: GameMeta[] = [
   { id: 'og-breakoid', embed: 'breakoid', open: true, name: '打砖块', desc: '街机打砖块：反弹板控制小球清空砖墙，接住掉落道具火力全开。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🕹️' , portraitGame: true },
   { id: 'og-penalty', embed: 'penalty', open: true, name: '点球大战', desc: '点球对决：选角度力度射门，再切换守门员扑救，五轮定胜负。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '⚽' , portraitGame: true },
   { id: 'og-bowling', embed: 'bowling', open: true, name: '保龄球', desc: '十瓶保龄球：瞄准、蓄力、旋转一气呵成，全中 STRIKE 的手感最爽。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🎳', portraitGame: true },
-  { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> , portraitGame: true },
-  /* ---- 第二批开源补充（同为 sausi-7/games，MIT，资源全部本地化，无 CDN 依赖） ---- */
   { id: 'og-6oct', embed: '6oct', open: true, name: '六角拼图', desc: '八边形瓷砖滑块：在有限的空位里挪动方块，把打乱的图案一步步复原，看着简单却极考验空间推理。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '⬡' },
   { id: 'og-alien', embed: 'alien-battle', open: true, name: '异星围城', desc: '俯视角生存射击：外星虫群从四面八方涌来，边走位边开火，撑过一波又一波进攻。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '👽' },
   { id: 'og-bubble', embed: 'bubble-shooter', open: true, name: '泡泡龙', desc: '经典泡泡射击：瞄准同色气泡射出去，三个连成一片就消除，别让气泡堆沉到底线。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🫧' , portraitGame: true },
@@ -88,7 +89,6 @@ export const GAMES: GameMeta[] = [
   { id: 'og-veggie', embed: 'fruit-merge', open: true, name: '蔬菜合成', desc: '合成大西瓜的蔬菜版：从甜菜一路合成到大白菜，落点决定一切，堆出边界就结束。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🥦' , portraitGame: true },
   { id: 'og-wordle', embed: 'wordle', open: true, name: '单词猜猜', desc: '六次机会猜出隐藏英文单词：绿色位置对、黄色字母对位置错，每天一题越猜越上瘾。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🔤' , portraitGame: true },
   { id: 'og-pingpong', embed: 'table-tennis', open: true, name: '乒乓对决', desc: '经典 Pong 对决：上下移动球拍接住来球，把球打过对手防线得分，先到目标分获胜。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏓' },
-  { id: 'pool', embed: 'pool', name: '冲线台球', desc: '8 球台球：真实物理碰撞与库边反弹，向后拖拽蓄力并实时预览击球轨迹；白球固定开球点，全色/花色分组，先清台再打进黑八获胜。支持人机对战与双人轮流。', stack: 'Canvas 2D · 自研物理', cat: '体育', glyph: '🎱', credit: '原创实现：球-球弹性碰撞、库边反弹、滚动摩擦与轨迹预测均为自研' },
 ]
 
 const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
