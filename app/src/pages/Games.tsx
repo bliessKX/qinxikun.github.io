@@ -27,6 +27,8 @@ export interface GameMeta {
   maps?: GameMap[]
   /** 自定义来源说明，替代开源精选的默认文案 */
   credit?: string
+  /** 原生竖屏游戏（如保龄球 1080×1920）：不弹「请横屏」罩子 */
+  portraitGame?: boolean
 }
 
 export const GAMES: GameMeta[] = [
@@ -64,7 +66,7 @@ export const GAMES: GameMeta[] = [
   { id: 'og-whack', embed: 'whack-a-bug', open: true, name: '打地虫', desc: '限时打地鼠：虫子从洞里冒头就敲，连击有加分，考验眼疾手快。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🔨' },
   { id: 'og-breakoid', embed: 'breakoid', open: true, name: '打砖块', desc: '街机打砖块：反弹板控制小球清空砖墙，接住掉落道具火力全开。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🕹️' },
   { id: 'og-penalty', embed: 'penalty', open: true, name: '点球大战', desc: '点球对决：选角度力度射门，再切换守门员扑救，五轮定胜负。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '⚽' },
-  { id: 'og-bowling', embed: 'bowling', open: true, name: '保龄球', desc: '十瓶保龄球：瞄准、蓄力、旋转一气呵成，全中 STRIKE 的手感最爽。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🎳' },
+  { id: 'og-bowling', embed: 'bowling', open: true, name: '保龄球', desc: '十瓶保龄球：瞄准、蓄力、旋转一气呵成，全中 STRIKE 的手感最爽。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🎳', portraitGame: true },
   { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> },
   /* ---- 第二批开源补充（同为 sausi-7/games，MIT，资源全部本地化，无 CDN 依赖） ---- */
   { id: 'og-6oct', embed: '6oct', open: true, name: '六角拼图', desc: '八边形瓷砖滑块：在有限的空位里挪动方块，把打乱的图案一步步复原，看着简单却极考验空间推理。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '⬡' },
@@ -126,20 +128,50 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
      之前用「视口 || orientation」取或，orientation 陈旧值会把罩子卡死在画面上。 */
   const [portrait, setPortrait] = useState(false)
   const [ignoreRotate, setIgnoreRotate] = useState(false)
+  /* 旋转游玩模式：iPhone Safari 没有全屏 API 时的终极兜底——
+     把横屏游戏画面旋转 90° 铺满竖持的手机，像原生横屏游戏一样玩。 */
+  const [rotateMode, setRotateMode] = useState(false)
+  const rotateRef = useRef(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
   const src = meta.maps ? `${base}?map=${map}` : base
 
   useEffect(() => {
-    /* 只信视口宽高比；orientationchange 在很多浏览器先于尺寸更新触发，
-       因此事件后延迟多次重测，并监听 visualViewport 兜底。 */
+    /* 方向判定：多信号投票 + 定时轮询，兼顾 iOS 与国产浏览器，且防误判。
+       单点判定必然踩坑：国产浏览器 screen.orientation 横屏后不刷新；
+       iPhone Safari 的 innerWidth/height 横屏后也可能不更新；而某些环境
+       orientation.type 竖屏时竟报 landscape-primary（实测）。故四个信号
+       投票：视口明确横屏即解除，否则≥2票才解除，避免单一陈旧/错误信号
+       把罩子卡死或误撤。400ms 轮询兜底——浏览器不发事件也能自行纠正。 */
     const measure = () => {
       const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
-      setPortrait(coarse && window.innerHeight > window.innerWidth)
+      if (!coarse || meta.portraitGame) { setPortrait(false); return }
+      const vv = window.visualViewport
+      const vw = vv?.width || window.innerWidth
+      const vh = vv?.height || window.innerHeight
+      /* 注意：screen.orientation.type 不可信——部分浏览器竖屏时也报
+         "landscape-primary"（实测），而 angle 仍正确为 0。所以只用 angle。 */
+      const angle = (screen.orientation as { angle?: number } | undefined)?.angle
+      const legacy = (window as unknown as { orientation?: number }).orientation
+      const votes = [
+        vw > vh * 1.05,                                   // 视口宽明显大于高（最强信号）
+        angle === 90 || angle === -90 || angle === 270,   // 新 iOS
+        legacy === 90 || legacy === -90,                  // 老 iOS window.orientation
+        matchMedia('(orientation: landscape)').matches,   // CSS media query
+      ].filter(Boolean).length
+      /* 视口明确横屏直接判定；否则至少两个独立信号说横屏才解除罩子——
+         避免单一信号（如iPhone未刷新的innerWidth）误判把罩子卡死。 */
+      const landscape = vw > vh * 1.05 || votes >= 2
+      setPortrait(!landscape)
+      /* 真横屏了就自动退出旋转模式，否则画面会被多转 90° */
+      if (landscape && rotateRef.current) {
+        rotateRef.current = false
+        setRotateMode(false)
+      }
     }
     const measureSoon = () => {
       measure()
-      ;[120, 350, 800].forEach((ms) => setTimeout(measure, ms))
+      ;[120, 350, 800, 1500].forEach((ms) => setTimeout(measure, ms))
     }
     const onFs = () => {
       if (getFsEl()) {
@@ -150,27 +182,38 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       }
     }
     measure()
+    const poll = setInterval(measure, 400)
     window.addEventListener('resize', measure)
+    window.addEventListener('pageshow', measure)
     window.visualViewport?.addEventListener('resize', measure)
+    window.visualViewport?.addEventListener('scroll', measure)
     window.addEventListener('orientationchange', measureSoon)
     document.addEventListener('fullscreenchange', onFs)
     document.addEventListener('webkitfullscreenchange', onFs)
     return () => {
+      clearInterval(poll)
       window.removeEventListener('resize', measure)
+      window.removeEventListener('pageshow', measure)
       window.visualViewport?.removeEventListener('resize', measure)
+      window.visualViewport?.removeEventListener('scroll', measure)
       window.removeEventListener('orientationchange', measureSoon)
       document.removeEventListener('fullscreenchange', onFs)
       document.removeEventListener('webkitfullscreenchange', onFs)
     }
-  }, [])
+  }, [meta.portraitGame])
 
-  /* 全屏期间锁页面滚动；CSS 全屏时 Escape 可退，并把一条历史压栈——
+  /* 全屏或旋转期间锁页面滚动；Escape 可退；CSS 全屏压一条历史——
      安卓返回键退出全屏而不是退出页面（视频类网站的标准做法）。 */
+  const immersive = !!fsMode || rotateMode
   useEffect(() => {
-    if (!fsMode) return
+    if (!immersive) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFsMode(null) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (rotateMode) { rotateRef.current = false; setRotateMode(false) }
+      else setFsMode(null)
+    }
     window.addEventListener('keydown', onKey)
     let onPop: (() => void) | null = null
     if (fsMode === 'fake') {
@@ -183,7 +226,30 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       window.removeEventListener('keydown', onKey)
       if (onPop) window.removeEventListener('popstate', onPop)
     }
-  }, [fsMode])
+  }, [immersive, fsMode, rotateMode])
+
+  /* 进入旋转模式：竖持手机也能横屏玩（iPhone Safari 无全屏 API 的终极解法） */
+  const enterRotate = () => {
+    setFsMode(null)
+    rotateRef.current = true
+    setRotateMode(true)
+    setIgnoreRotate(true)
+  }
+  const exitAll = () => {
+    if (rotateMode) { rotateRef.current = false; setRotateMode(false); return }
+    if (getFsEl()) {
+      const d = document as FsDoc
+      try {
+        const r = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.()
+        if (r && typeof (r as Promise<void>).catch === 'function') {
+          ;(r as Promise<void>).catch(() => setFsMode(null))
+        }
+      } catch { setFsMode(null) }
+    } else {
+      setFsMode(null)
+      if ((history.state as { ogFs?: number } | null)?.ogFs) history.back()
+    }
+  }
 
   /* 全屏整个画面容器（含右下角按钮），全屏后按钮仍在、可再次点击退出，类似视频全屏。
      兜底链：requestFullscreen → webkit/ms 前缀 → CSS 全屏（.og-fs-cover）。
@@ -192,22 +258,10 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
   const toggleFs = () => {
     const el = stageRef.current as FsEl | null
     if (!el) return
-    if (fsMode) {
-      if (getFsEl()) {
-        try {
-          const d = document as FsDoc
-          const r = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.()
-          if (r && typeof (r as Promise<void>).catch === 'function') {
-            ;(r as Promise<void>).catch(() => setFsMode(null))
-          }
-        } catch { setFsMode(null) }
-      } else {
-        setFsMode(null)
-        /* 退出伪全屏时消费掉进入时压入的那条历史 */
-        if ((history.state as { ogFs?: number } | null)?.ogFs) history.back()
-      }
-      return
-    }
+    if (immersive) { exitAll(); return }
+    /* iPhone Safari 竖屏握持 + 横屏游戏：直接进旋转模式才是真正能玩的解法，
+       普通 CSS 全屏在竖屏下 16:9 画面只有一条，手指根本够不到虚拟摇杆。 */
+    if (portrait && !meta.portraitGame) { enterRotate(); return }
     const fallBack = () => setFsMode('fake')
     const req = el.requestFullscreen?.bind(el)
       ?? el.webkitRequestFullscreen?.bind(el)
@@ -250,8 +304,9 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       <div
         ref={stageRef}
         className={(meta.maps ? 'cs-frame' : 'og-frame')
-          + (portrait && !fsMode && !ignoreRotate ? ' is-rotating' : '')
-          + (fsMode ? ' og-fs-cover' : '')}>
+          + (portrait && !immersive && !ignoreRotate ? ' is-rotating' : '')
+          + (fsMode ? ' og-fs-cover' : '')
+          + (rotateMode ? ' og-rotate-mode' : '')}>
         <iframe
           key={map}
           src={src}
@@ -259,11 +314,18 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           loading="lazy"
           allow="pointer-lock; fullscreen; gamepad; autoplay"
           allowFullScreen />
-        {/* 手机竖屏提示：JS 实测视口判定，横屏或全屏后移除；可点「仍要竖屏玩」手动关闭 */}
-        {portrait && !fsMode && !ignoreRotate && (
+        {/* 手机竖屏提示：多信号+轮询判定，横屏/全屏/旋转后移除。
+            iPhone Safari 无全屏 API，主推「旋转游玩」——竖着握也能横屏玩。 */}
+        {portrait && !immersive && !ignoreRotate && (
           <div className="cs-rotate" role="note">
-            <b>请横屏游玩</b>
-            <span>横屏后画面更大更好操作；左手拇指推动移动，右手拇指滑动转视角</span>
+            <b>横屏游玩体验更佳</b>
+            <span>点「旋转画面」可竖着手机横屏玩（iPhone 无全屏也适用）；或把手机横过来</span>
+            <button
+              type="button"
+              className="cs-rotate-cta"
+              onClick={(e) => { e.stopPropagation(); enterRotate() }}>
+              🔄 旋转画面游玩
+            </button>
             <button
               type="button"
               className="cs-rotate-skip"
@@ -272,15 +334,15 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
             </button>
           </div>
         )}
-        {/* 右下角全屏按钮：对所有内嵌游戏生效；按钮在画面容器内，全屏后仍在可退出 */}
+        {/* 右下角按钮：全屏 / 旋转 / 退出。按钮在画面容器内，沉浸后仍在可退出。 */}
         <button
           type="button"
           className="og-fsbtn"
           onClick={toggleFs}
-          title={fsMode ? '退出全屏' : '全屏游玩'}
-          aria-label={fsMode ? '退出全屏' : '全屏游玩'}>
-          <span className="og-fs-glyph">⛶</span>
-          <span>{fsMode ? '退出全屏' : '全屏'}</span>
+          title={immersive ? '退出全屏' : (portrait && !meta.portraitGame ? '旋转画面游玩' : '全屏游玩')}
+          aria-label={immersive ? '退出全屏' : (portrait && !meta.portraitGame ? '旋转画面游玩' : '全屏游玩')}>
+          <span className="og-fs-glyph">{rotateMode ? '↩' : '⛶'}</span>
+          <span>{immersive ? '退出' : (portrait && !meta.portraitGame ? '旋转' : '全屏')}</span>
         </button>
       </div>
     </>

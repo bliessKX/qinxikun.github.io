@@ -2273,9 +2273,18 @@ button { font-family: inherit; cursor: pointer; }
 }
 .cs-rotate b { font-size: 20px; letter-spacing: .16em; }
 .cs-rotate span { font-size: 12.5px; line-height: 1.7; color: var(--bone-dim); }
+/* 竖屏提示主按钮「旋转画面游玩」——iPhone 无全屏 API 时的主要出口 */
+.cs-rotate-cta {
+  margin-top: 6px; padding: 11px 22px; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+  border: 1px solid var(--amber); border-radius: 999px;
+  background: var(--amber); color: #231405;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.cs-rotate-cta:active { background: #d99a2d; transform: scale(.97); }
 /* 竖屏提示上的「仍要竖屏游玩」：检测偶尔误判或用户就想竖着玩时，手动关掉罩子 */
 .cs-rotate-skip {
-  margin-top: 6px; padding: 8px 18px; cursor: pointer;
+  margin-top: 2px; padding: 8px 18px; cursor: pointer;
   font: inherit; font-size: 12.5px; letter-spacing: .04em;
   border: 1px solid rgba(244, 236, 220, .5); border-radius: 999px;
   background: rgba(244, 236, 220, .08); color: var(--bone);
@@ -2331,6 +2340,24 @@ button { font-family: inherit; cursor: pointer; }
 .cs-frame.og-fs-cover .og-fsbtn, .og-frame.og-fs-cover .og-fsbtn {
   bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   right: calc(14px + env(safe-area-inset-right, 0px));
+}
+/* 旋转游玩模式：iPhone Safari 无全屏 API 的终极兜底。
+   竖屏时把容器宽高对调（width=视口高、height=视口宽），绕中心转 90°，
+   正好铺满竖持手机；iframe 内的触摸坐标由浏览器随 transform 自动换算，游戏照常操作。 */
+.cs-frame.og-rotate-mode, .og-frame.og-rotate-mode {
+  position: fixed; left: 50%; top: 50%; z-index: 10000;
+  width: 100vh; height: 100vw;
+  width: 100dvh; height: 100dvw;
+  max-width: none; margin: 0; border: 0; border-radius: 0;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+  background: #000; aspect-ratio: auto; min-height: 0;
+}
+.cs-frame.og-rotate-mode iframe, .og-frame.og-rotate-mode iframe { width: 100%; height: 100%; }
+/* 旋转后按钮跟着画面转，视觉上位于「横屏画面」的右下角 */
+.og-rotate-mode .og-fsbtn {
+  bottom: calc(14px + env(safe-area-inset-left, 0px));
+  right: calc(14px + env(safe-area-inset-top, 0px));
 }
 @media (max-width: 760px) {
   .cs-frame { aspect-ratio: 16 / 9; height: auto; min-height: 0; }
