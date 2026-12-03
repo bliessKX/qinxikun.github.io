@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { submitScore } from '../lib/leaderboard'
 
 /* 开心消消乐（动物图片版）—— 原生 JS + CSS。
  * 与旧版消消乐同一套「交换三消 + 级联下落」逻辑，但把纯色块换成动物 emoji 图片，
@@ -178,8 +179,8 @@ export default function Happy() {
       await sleep(160)
       await resolve(swapped)
       busyRef.current = false; setBusy(false)
-      if (scoreRef.current >= TARGET) setOver('win')
-      else if (nextMoves <= 0) setOver('lose')
+      if (scoreRef.current >= TARGET) { setOver('win'); void submitScore('happy', scoreRef.current) }
+      else if (nextMoves <= 0) { setOver('lose'); void submitScore('happy', scoreRef.current) }
     })()
   }
   const trySwapRef = useRef(trySwap); trySwapRef.current = trySwap

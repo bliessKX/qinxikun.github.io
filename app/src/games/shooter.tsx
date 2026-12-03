@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Phaser from 'phaser'
+import { submitScore } from '../lib/leaderboard'
 import { ShooterScene, bridge, W, H, type GameMode, type HudData } from './shooterEngine'
 import {
   DIFFICULTIES, SHIPS, ENEMIES, COIN,
@@ -34,7 +35,7 @@ export default function Shooter() {
   useEffect(() => {
     document.title = '星河突击 — NICE.BLOG 2.0'
     bridge.onHud = (d) => setHud(d)
-    bridge.onGameOver = (r) => setResult(r)
+    bridge.onGameOver = (r) => { setResult(r); void submitScore('shooter', r.score) }
     bridge.onLevelClear = (lv, coins) => setNotice(`第 ${lv} 关通过！+${coins} 金币`)
     bridge.onVictory = () => setNotice('全部关卡通关！')
     const game = new Phaser.Game({

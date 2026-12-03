@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-
+import { submitScore } from '../lib/leaderboard'
 /* 数据流跑酷 —— Three.js 无尽跑酷。
  * 三条数据轨道，玩家左右切换；障碍从远处迎面涌来，
  * 速度随里程提升，撞上即终局；最高分存 localStorage。
@@ -129,6 +129,7 @@ export default function Runner3D() {
       const finalScore = Math.floor(state.dist)
       setOver(true)
       setScore(finalScore)
+      void submitScore('runner3d', finalScore)
       try {
         const prev = Number(localStorage.getItem(LS_KEY)) || 0
         if (finalScore > prev) { localStorage.setItem(LS_KEY, String(finalScore)); setBest(finalScore) }

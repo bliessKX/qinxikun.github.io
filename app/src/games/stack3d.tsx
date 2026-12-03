@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
+import { submitScore } from '../lib/leaderboard'
 
 /* 3D 物理叠塔 —— Rapier 真实刚体 + Three.js 渲染。
  * 吊臂来回摆动，按空格/点按放下方块；落点偏移的部分会被物理切割成碎块掉落，
@@ -108,6 +109,7 @@ export default function Stack3D() {
       const finish = () => {
         state.phase = 'over'
         setOver(true)
+        void submitScore('stack3d', layer)
         setLayers((l) => {
           if (l > best) { setBest(l); try { localStorage.setItem(LS_KEY, String(l)) } catch { /* ignore */ } }
           return l

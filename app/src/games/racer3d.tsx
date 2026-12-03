@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { createWorld } from './racer3dWorld'
+import { submitScore } from '../lib/leaderboard'
 
 /* 3D 赛车 · 地平线之夜 —— Three.js。
  * 弯道赛道（解析曲率）、氮气加速（里程+金币+漂移充能）、
@@ -613,6 +614,7 @@ export default function Racer3D() {
       const dist = Math.floor(st.d)
       const isNew = dist > best
       if (isNew) { setBest(dist); try { localStorage.setItem(LS_KEY, String(dist)) } catch { /* ignore */ } }
+      void submitScore('racer3d', dist)
       bridge.onDead({ dist, coins: st.coins, best: Math.max(dist, best), isNew, reason })
     }
 

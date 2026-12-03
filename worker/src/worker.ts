@@ -19,6 +19,14 @@ const LIMITS: Record<string, { max: number; lowerBetter?: boolean }> = {
   snake: { max: 100000 },
   g2048: { max: 5000000 },
   mines: { max: 3600, lowerBetter: true },
+  balloon: { max: 2000 },
+  happy: { max: 100000 },
+  platformer: { max: 1000000 },
+  racer3d: { max: 1000000 },
+  runner3d: { max: 1000000 },
+  shooter: { max: 10000000 },
+  slingshot: { max: 100000 },
+  stack3d: { max: 10000 },
 }
 
 interface D1Like {

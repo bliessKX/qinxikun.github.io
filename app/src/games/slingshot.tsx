@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEvent as RPointerEvent } from 'react'
 import Matter from 'matter-js'
+import { submitScore } from '../lib/leaderboard'
 
 /* 弹弓堡垒 —— Matter.js（愤怒的小鸟式）。
  * 引擎跑固定步长，渲染自己画（CRT 琥珀线框风），
@@ -141,6 +142,7 @@ export default function Slingshot() {
             const last = levelRef.current === LEVELS.length - 1
             setStatus(last ? 'all-clear' : 'won')
             setMsg(last ? `全部通关！总分 ${s.score}` : '目标全灭！')
+            void submitScore('slingshot', s.score)
             s.flying = false
           }
         }
@@ -171,6 +173,7 @@ export default function Slingshot() {
               s.birds = 0; setBirds(0)
               setStatus('lost')
               setMsg('弹丸用尽，重试本关')
+              void submitScore('slingshot', s.score)
             } else {
               s.birds -= 1; setBirds(s.birds)
               /* 收走上一发，避免弹丸堆积在新一发的飞行路径上 */

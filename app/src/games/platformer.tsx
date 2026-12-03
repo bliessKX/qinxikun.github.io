@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as RPointerEvent } from 'react'
 import Phaser from 'phaser'
+import { submitScore } from '../lib/leaderboard'
 import { buildLevel, LEVEL_COUNT, LEVELS_PER_LAYER, LAYER_COUNT, LAYERS, WORLD_H, type Level } from './platformerLevels'
 
 /* 平台跳跃 —— Phaser 3 横版闯关，99 关程序化生成（9 层 × 9 关）。
@@ -279,6 +280,7 @@ class PlatformerScene extends Phaser.Scene {
 export default function Platformer() {
   const hostRef = useRef<HTMLDivElement>(null)
   const [score, setScore] = useState(0)
+  const scoreRef = useRef(0)
   const [level, setLevel] = useState(1)
   const [layerInfo, setLayerInfo] = useState({ layer: 1, name: '草地平原', arch: '阶梯上升' })
   const [lives, setLives] = useState(3)
@@ -287,13 +289,13 @@ export default function Platformer() {
 
   useEffect(() => {
     document.title = '平台跳跃 — NICE.BLOG 2.0'
-    bridge.onScore = setScore
+    bridge.onScore = (v: number) => { scoreRef.current = v; setScore(v) }
     bridge.onLevel = setLevel
     bridge.onLayer = (l, n, a) => setLayerInfo({ layer: l + 1, name: n, arch: a })
     bridge.onLives = setLives
     bridge.onProgress = setProgress
-    bridge.onWin = () => setWin(true)
-    bridge.onDead = () => setWin(false)
+    bridge.onWin = () => { setWin(true); void submitScore('platformer', scoreRef.current) }
+    bridge.onDead = () => { setWin(false); void submitScore('platformer', scoreRef.current) }
     const game = new Phaser.Game({
       type: Phaser.AUTO, width: W, height: H, parent: hostRef.current!,
       backgroundColor: '#0b0e14',

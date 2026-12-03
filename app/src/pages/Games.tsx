@@ -4,8 +4,12 @@ import { Link, useParams } from 'react-router-dom'
 import { useRise } from '../App'
 import Leaderboard from '../components/Leaderboard'
 
-/** 已接排行榜的自研游戏：key = 游戏 id，value = 分数后缀（扫雷按秒计时） */
-const LB_GAMES: Record<string, string> = { snake: '', g2048: '', mines: 's' }
+/** 已接排行榜的自研游戏：key = 游戏 id，value = 分数后缀（扫雷按秒计时、赛车按米计距） */
+const LB_GAMES: Record<string, string> = {
+  snake: '', g2048: '', mines: 's',
+  balloon: '', happy: '', platformer: '', racer3d: ' m',
+  runner3d: '', shooter: '', slingshot: '', stack3d: ' 层',
+}
 
 /* /games 游戏大厅：每款游戏独立懒加载 chunk，
  * Phaser / Matter / Three 三大引擎只在玩对应游戏时才下发。 */

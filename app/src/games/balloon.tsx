@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { submitScore } from '../lib/leaderboard'
 
 /* 体感打气球 —— 摄像头 + MediaPipe FaceDetector（CDN 运行时加载，不进打包产物）。
  * 头部位置（人脸中心，镜像）驱动飞针；气球上飘，针尖碰到即爆。
@@ -209,6 +210,7 @@ export default function Balloon() {
       if (s.timeLeft <= 0) {
         s.running = false
         setPhase('done')
+        void submitScore('balloon', s.score)
         try {
           if (s.score > (Number(localStorage.getItem(LS_KEY)) || 0)) {
             localStorage.setItem(LS_KEY, String(s.score)); setBest(s.score)
