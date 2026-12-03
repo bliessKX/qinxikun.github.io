@@ -4,3 +4,4 @@ app/node_modules/
 app/dist/
 app/.vite/
 app/.env.local
+worker/.wrangler/

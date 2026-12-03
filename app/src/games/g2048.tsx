@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { submitScore } from '../lib/leaderboard'
 
 /* 2048 —— Canvas 2D 轻量逻辑游戏。
  * 方向键/WASD 或触屏滑动合并数字，达成 2048 获胜，无路可走结束。
- * 分数与最高分存 localStorage。 */
+ * 分数与最高分存 localStorage，破纪录同步上云排行榜。 */
 
 const LS_KEY = 'g2048.best.v1'
 type Board = number[][]
@@ -73,6 +74,7 @@ export default function G2048() {
   const [over, setOver] = useState<'' | 'win' | 'lose'>('')
   const [flash, setFlash] = useState('')
   const wonRef = useRef(false)
+  const scoreRef = useRef(0)
 
   const draw = useCallback(() => {
     const ctx = cvRef.current!.getContext('2d')!
@@ -96,11 +98,14 @@ export default function G2048() {
   const commit = useCallback((b: Board, gained: number) => {
     boardRef.current = b
     if (gained) {
-      setScore((s) => {
-        const ns = s + gained
-        if (ns > best) { setBest(ns); try { localStorage.setItem(LS_KEY, String(ns)) } catch { /* ignore */ } }
-        return ns
-      })
+      const ns = scoreRef.current + gained
+      scoreRef.current = ns
+      setScore(ns)
+      if (ns > best) {
+        setBest(ns)
+        try { localStorage.setItem(LS_KEY, String(ns)) } catch { /* ignore */ }
+        void submitScore('g2048', ns)
+      }
       setFlash(`+${gained}`)
       setTimeout(() => setFlash(''), 500)
     }
@@ -144,7 +149,7 @@ export default function G2048() {
   }, [draw, move])
 
   const restart = () => {
-    boardRef.current = seedBoard(); setScore(0); setOver(''); wonRef.current = false; draw()
+    boardRef.current = seedBoard(); scoreRef.current = 0; setScore(0); setOver(''); wonRef.current = false; draw()
   }
 
   return (

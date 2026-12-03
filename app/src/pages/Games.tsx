@@ -2,6 +2,10 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import type { ComponentType, LazyExoticComponent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useRise } from '../App'
+import Leaderboard from '../components/Leaderboard'
+
+/** 已接排行榜的自研游戏：key = 游戏 id，value = 分数后缀（扫雷按秒计时） */
+const LB_GAMES: Record<string, string> = { snake: '', g2048: '', mines: 's' }
 
 /* /games 游戏大厅：每款游戏独立懒加载 chunk，
  * Phaser / Matter / Three 三大引擎只在玩对应游戏时才下发。 */
@@ -425,6 +429,9 @@ function GameShell() {
     <div className="page game-page">
       {head}
       {Comp && <Comp />}
+      {Comp && LB_GAMES[meta.id] !== undefined && (
+        <Leaderboard gameId={meta.id} scoreSuffix={LB_GAMES[meta.id]} />
+      )}
     </div>
   )
 }

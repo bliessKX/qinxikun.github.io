@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { submitScore } from '../lib/leaderboard'
 
 /* 扫雷 —— 轻量 DOM 网格实现。
  * 9×9、10 颗雷，首次点击必安全；点按翻开，长按（手机）/右键（桌面）插旗；
- * 翻开全部非雷格即胜利。计时器与最佳纪录存 localStorage。 */
+ * 翻开全部非雷格即胜利。计时器与最佳纪录存 localStorage，胜利同步上云排行榜。 */
 
 const N = 9, MINES = 10
 const LS_KEY = 'mines.best.v1'
@@ -106,6 +107,7 @@ export default function Mines() {
         try { localStorage.setItem(LS_KEY, String(nb)) } catch { /* ignore */ }
         return nb
       })
+      void submitScore('mines', secs)
     }
   }
 

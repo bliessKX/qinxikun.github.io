@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { submitScore } from '../lib/leaderboard'
 
 /* 贪吃蛇 —— Canvas 2D 轻量逻辑游戏。
  * 方向键/WASD 或触屏滑动控制；吃 🍎 变长，撞墙或撞自己结束；
- * 每 4 个食物提速一档。最高分存 localStorage。 */
+ * 每 4 个食物提速一档。最高分存 localStorage，破纪录同步上云排行榜。 */
 
 const COLS = 22, ROWS = 22, CELL = 22
 const W = COLS * CELL, H = ROWS * CELL
@@ -16,6 +17,7 @@ export default function Snake() {
   const [best, setBest] = useState(() => { try { return Number(localStorage.getItem(LS_KEY)) || 0 } catch { return 0 } })
   const [over, setOver] = useState(false)
   const [started, setStarted] = useState(false)
+  const scoreRef = useRef(0)
 
   useEffect(() => {
     document.title = '贪吃蛇 — NICE.BLOG 2.0'
@@ -64,10 +66,13 @@ export default function Snake() {
     const die = () => {
       st.dead = true; st.running = false
       setOver(true)
-      setScore((sc) => {
-        if (sc > best) { setBest(sc); try { localStorage.setItem(LS_KEY, String(sc)) } catch { /* ignore */ } }
-        return sc
-      })
+      const sc = scoreRef.current
+      setScore(sc)
+      if (sc > best) {
+        setBest(sc)
+        try { localStorage.setItem(LS_KEY, String(sc)) } catch { /* ignore */ }
+        void submitScore('snake', sc)
+      }
     }
 
     const step = () => {
@@ -78,7 +83,8 @@ export default function Snake() {
       if (st.snake.some((s, i) => i < st.snake.length - 1 && s.x === nx && s.y === ny)) return die()
       st.snake.unshift({ x: nx, y: ny })
       if (nx === st.food.x && ny === st.food.y) {
-        setScore((s) => s + 10)
+        scoreRef.current += 10
+        setScore(scoreRef.current)
         if ((st.snake.length - 3) % 4 === 0) st.speed = Math.max(70, st.speed - 10)
         placeFood()
       } else st.snake.pop()

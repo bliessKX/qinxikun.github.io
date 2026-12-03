@@ -1,0 +1,13 @@
+name = "qxkk-leaderboard"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# 收紧跨域来源：改成你的 GitHub Pages 域名；本地调试可临时清空（走 '*'）
+ALLOWED_ORIGIN = "https://qxkk.dpdns.org"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "leaderboard"
+# wrangler d1 create leaderboard 之后，把输出的 database_id 回填到这里
+database_id = "6e0433a3-9f61-49fc-9ca3-19b0b38e36d8"
