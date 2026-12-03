@@ -97,11 +97,28 @@ const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
 }
 
 /** 内嵌式游戏：可选带多地图选择，地图通过 URL query 传给被嵌入页面 */
+
+/* 全屏 API 的 webkit 前缀兼容：Safari（macOS/iOS）用 webkitRequestFullscreen /
+   webkitFullscreenElement / webkitfullscreenchange；部分国产内核只认前缀版。 */
+type FsDoc = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+const getFsEl = (): Element | null => {
+  const d = document as FsDoc
+  return d.fullscreenElement || d.webkitFullscreenElement || null
+}
+type FsEl = HTMLDivElement & {
+  webkitRequestFullscreen?: () => void
+  msRequestFullscreen?: () => void
+}
+
 function EmbedGame({ meta }: { meta: GameMeta }) {
   const [map, setMap] = useState(meta.maps?.[0]?.id ?? '')
-  /* 全屏状态：null 未全屏；'api' 真全屏（Fullscreen API）；'fake' CSS 伪全屏兜底。
-     iOS Safari / 微信 X5 / 部分国产浏览器不支持元素级 Fullscreen API，
-     点全屏只会"伪全屏"（隐藏地址栏），此时必须落回 CSS fixed 全屏，否则罩子挡画面没法玩。 */
+  /* 全屏状态：null 未全屏；'api' 走了 Fullscreen API（含 webkit 前缀）；
+     'fake' 纯 CSS 全屏兜底。两种模式容器都挂 .og-fs-cover（fixed 铺满视口）——
+     部分国产内核（微信 X5 等）会"全屏 documentElement 而非我们的容器"，
+     只靠 :fullscreen 选择器会失效，统一 fixed 类保证任何内核都铺满。 */
   const [fsMode, setFsMode] = useState<null | 'api' | 'fake'>(null)
   /* 竖屏提示用 JS 实测视口判定，不依赖 CSS media query：
      部分手机浏览器（尤其 iframe / 全屏切换后）(orientation:portrait) 不会同步刷新。
@@ -125,7 +142,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       ;[120, 350, 800].forEach((ms) => setTimeout(measure, ms))
     }
     const onFs = () => {
-      if (document.fullscreenElement) {
+      if (getFsEl()) {
         setFsMode('api')
       } else {
         /* API 全屏退出后清状态；fake 模式不受 fullscreenchange 影响 */
@@ -137,55 +154,69 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
     window.visualViewport?.addEventListener('resize', measure)
     window.addEventListener('orientationchange', measureSoon)
     document.addEventListener('fullscreenchange', onFs)
+    document.addEventListener('webkitfullscreenchange', onFs)
     return () => {
       window.removeEventListener('resize', measure)
       window.visualViewport?.removeEventListener('resize', measure)
       window.removeEventListener('orientationchange', measureSoon)
       document.removeEventListener('fullscreenchange', onFs)
+      document.removeEventListener('webkitfullscreenchange', onFs)
     }
   }, [])
 
-  /* CSS 伪全屏时锁页面滚动，Escape 可退出 */
+  /* 全屏期间锁页面滚动；CSS 全屏时 Escape 可退，并把一条历史压栈——
+     安卓返回键退出全屏而不是退出页面（视频类网站的标准做法）。 */
   useEffect(() => {
-    if (fsMode !== 'fake') return
+    if (!fsMode) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFsMode(null) }
     window.addEventListener('keydown', onKey)
+    let onPop: (() => void) | null = null
+    if (fsMode === 'fake') {
+      try { history.pushState({ ogFs: 1 }, '') } catch { /* 隐私模式等异常忽略 */ }
+      onPop = () => setFsMode(null)
+      window.addEventListener('popstate', onPop)
+    }
     return () => {
       document.body.style.overflow = prev
       window.removeEventListener('keydown', onKey)
+      if (onPop) window.removeEventListener('popstate', onPop)
     }
   }, [fsMode])
 
   /* 全屏整个画面容器（含右下角按钮），全屏后按钮仍在、可再次点击退出，类似视频全屏。
-     API 不可用或 800ms 内没真正进入全屏（伪全屏浏览器）→ 落回 CSS fixed 全屏。 */
+     兜底链：requestFullscreen → webkit/ms 前缀 → CSS 全屏（.og-fs-cover）。
+     API 被拒、抛错、或 800ms 内 fullscreenElement 仍未产生（X5 等伪全屏内核
+     会 resolve 却不真全屏）都落回 CSS 全屏——iPhone Safari / 老内核没有 API，直接走 CSS。 */
   const toggleFs = () => {
-    const el = stageRef.current
+    const el = stageRef.current as FsEl | null
     if (!el) return
     if (fsMode) {
-      if (document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => setFsMode(null))
+      if (getFsEl()) {
+        try {
+          const d = document as FsDoc
+          const r = d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.()
+          if (r && typeof (r as Promise<void>).catch === 'function') {
+            ;(r as Promise<void>).catch(() => setFsMode(null))
+          }
+        } catch { setFsMode(null) }
       } else {
         setFsMode(null)
+        /* 退出伪全屏时消费掉进入时压入的那条历史 */
+        if ((history.state as { ogFs?: number } | null)?.ogFs) history.back()
       }
       return
     }
-    const anyEl = el as HTMLDivElement & { webkitRequestFullscreen?: () => void }
     const fallBack = () => setFsMode('fake')
-    if (typeof el.requestFullscreen === 'function') {
+    const req = el.requestFullscreen?.bind(el)
+      ?? el.webkitRequestFullscreen?.bind(el)
+      ?? el.msRequestFullscreen?.bind(el)
+    if (req) {
       try {
-        const p = el.requestFullscreen({ navigationUI: 'hide' })
+        const p = req({ navigationUI: 'hide' }) as Promise<void> | undefined
         if (p && typeof p.catch === 'function') p.catch(fallBack)
-        /* 兜底：伪全屏浏览器可能 resolve 却不产生 fullscreenElement */
-        setTimeout(() => { if (!document.fullscreenElement) setFsMode((m) => (m === null ? 'fake' : m)) }, 800)
-      } catch {
-        fallBack()
-      }
-    } else if (typeof anyEl.webkitRequestFullscreen === 'function') {
-      try {
-        anyEl.webkitRequestFullscreen()
-        setTimeout(() => { if (!document.fullscreenElement) setFsMode((m) => (m === null ? 'fake' : m)) }, 800)
+        setTimeout(() => { if (!getFsEl()) setFsMode((m) => (m === null ? 'fake' : m)) }, 800)
       } catch {
         fallBack()
       }
@@ -220,7 +251,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
         ref={stageRef}
         className={(meta.maps ? 'cs-frame' : 'og-frame')
           + (portrait && !fsMode && !ignoreRotate ? ' is-rotating' : '')
-          + (fsMode === 'fake' ? ' og-fs-fake' : '')}>
+          + (fsMode ? ' og-fs-cover' : '')}>
         <iframe
           key={map}
           src={src}

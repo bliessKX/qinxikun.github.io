@@ -2316,15 +2316,22 @@ button { font-family: inherit; cursor: pointer; }
   background: #000; aspect-ratio: auto; min-height: 0;
 }
 .cs-frame:fullscreen iframe, .og-frame:fullscreen iframe { width: 100%; height: 100%; }
-/* CSS 伪全屏兜底：浏览器不支持 Fullscreen API（iOS Safari / 微信 X5 等）时，
-   用 fixed 覆盖视口，效果等同视频全屏，可正常操作、右下角按钮可退出 */
-.cs-frame.og-fs-fake, .og-frame.og-fs-fake {
-  position: fixed; inset: 0; z-index: 9999;
+/* 全屏铺满（.og-fs-cover）：API 全屏与 CSS 兜底全屏统一挂这个类。
+   不用 :fullscreen 选择器做主路径——部分国产内核（微信 X5 等）会"全屏
+   documentElement 而非容器"，:fullscreen 不匹配，fixed 类任何内核都成立。
+   inset 展开写（老 Safari 14.5 前不支持 inset 简写）；高度 100dvh 兜掉 iOS 工具条。 */
+.cs-frame.og-fs-cover, .og-frame.og-fs-cover {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999;
   width: 100vw; height: 100vh; height: 100dvh;
   max-width: 100vw; margin: 0; border: 0; border-radius: 0;
   background: #000; aspect-ratio: auto; min-height: 0;
 }
-.cs-frame.og-fs-fake iframe, .og-frame.og-fs-fake iframe { width: 100%; height: 100%; }
+.cs-frame.og-fs-cover iframe, .og-frame.og-fs-cover iframe { width: 100%; height: 100%; }
+/* 全屏时退出按钮避开 iPhone 刘海/小白条安全区 */
+.cs-frame.og-fs-cover .og-fsbtn, .og-frame.og-fs-cover .og-fsbtn {
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+}
 @media (max-width: 760px) {
   .cs-frame { aspect-ratio: 16 / 9; height: auto; min-height: 0; }
   .cs-fsbar { justify-content: center; text-align: center; }
