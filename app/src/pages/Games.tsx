@@ -43,14 +43,14 @@ export interface GameMeta {
 export const GAMES: GameMeta[] = [
   { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> , portraitGame: true },
   /* ---- 第二批开源补充（同为 sausi-7/games，MIT，资源全部本地化，无 CDN 依赖） ---- */
-  { id: 'pool', embed: 'pool', name: '冲线台球', desc: '8 球台球：真实物理碰撞与库边反弹，向后拖拽蓄力并实时预览击球轨迹；白球固定开球点，全色/花色分组，先清台再打进黑八获胜。支持人机对战与双人轮流。', stack: 'Canvas 2D · 自研物理', cat: '体育', glyph: '🎱', credit: '原创实现：球-球弹性碰撞、库边反弹、滚动摩擦与轨迹预测均为自研' },
-  { id: 'racer3d', name: '3D 赛车', desc: '地平线之夜：草坡河流环绕赛道，驶出路面即报废，撞车累积车损超 80% 车辆报废，氮气罐与漂移充能。', stack: 'Three.js', cat: '3D', glyph: '🏎️' },
-  { id: 'platformer', name: '平台跳跃', desc: '横版闯关：99 关程序化生成，平台越来越窄、跳距越来越极限，进度自动保存下次接着玩；收集金币、躲开尖刺、抵达旗帜。手机有专属虚拟按键。', stack: 'Phaser 3', cat: '街机', glyph: '🧱' },
   { id: 'cs3d', embed: 'cs3d', name: 'cs模拟', desc: '第一人称潜入射击（几猫国产3A内核）：潜入目标区域，切断三处通信中继，躲开机械守卫增援，抵达撤离点，按耗时与命中率评出行动评级。三张地图可切换。', stack: 'Three.js · 单文件 3D', cat: '3D', glyph: '🎯', credit: '几猫国产3A大作（jimao-3a）原生内核 · 注入式扩展地图', maps: [
     { id: 'port', name: '雨夜港区', desc: '原生主地图：码头堆场、仓库与龙门吊下的夜战，四号泊位撤离艇接应。' },
     { id: 'desert', name: '沙漠小镇', desc: '正午烈日下的土坯房小镇、加油棚与集市货堆，撤离车在镇口待命。' },
     { id: 'ship', name: '海上货轮', desc: '黄昏海面：一艘被劫持的远洋货轮，在集装箱堆、驾驶台与桅杆之间潜入。' },
   ] },
+  { id: 'pool', embed: 'pool', name: '冲线台球', desc: '8 球台球：真实物理碰撞与库边反弹，向后拖拽蓄力并实时预览击球轨迹；白球固定开球点，全色/花色分组，先清台再打进黑八获胜。支持人机对战与双人轮流。', stack: 'Canvas 2D · 自研物理', cat: '体育', glyph: '🎱', credit: '原创实现：球-球弹性碰撞、库边反弹、滚动摩擦与轨迹预测均为自研' },
+  { id: 'racer3d', name: '3D 赛车', desc: '地平线之夜：草坡河流环绕赛道，驶出路面即报废，撞车累积车损超 80% 车辆报废，氮气罐与漂移充能。', stack: 'Three.js', cat: '3D', glyph: '🏎️' },
+  { id: 'platformer', name: '平台跳跃', desc: '横版闯关：99 关程序化生成，平台越来越窄、跳距越来越极限，进度自动保存下次接着玩；收集金币、躲开尖刺、抵达旗帜。手机有专属虚拟按键。', stack: 'Phaser 3', cat: '街机', glyph: '🧱' },
   { id: 'stardew', name: '星露谷 · 农场', desc: '纯前端农场模拟：操控像素农夫在网格田里走动，翻地 / 播种 / 浇水 / 收获，每天除草推进任务，还能捉蝴蝶、水边捞虾、钓鱼、下矿，四季轮回进度存本地。', stack: '原生 JS + CSS', cat: '模拟', glyph: '🌾' },
   { id: 'fishing', name: '钓鱼模拟器', desc: '按住蓄力甩竿、越远水越深，鱼群剪影游动，晴雨天气影响咬钩，12 种鱼四档稀有度全进图鉴，雨燕鱼只在雨天出没。', stack: 'Phaser 3', cat: '模拟', glyph: '🎣' },
   { id: 'shooter', name: '星河突击', desc: '太空射击：手指按住哪里战机就飞向哪里，按住自动开火，迎击俯冲敌机编队。', stack: 'Phaser 3', cat: '街机', glyph: '▲' },
