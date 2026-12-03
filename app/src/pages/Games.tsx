@@ -27,7 +27,8 @@ export interface GameMeta {
   maps?: GameMap[]
   /** 自定义来源说明，替代开源精选的默认文案 */
   credit?: string
-  /** 原生竖屏游戏（如保龄球 1080×1920）：不弹「请横屏」罩子 */
+  /** 原生竖屏游戏（如保龄球 1080×1920）：不弹「请横屏」罩子。
+      未标记的游戏会在运行时读 iframe 里 canvas 宽高比自动判定，双保险。 */
   portraitGame?: boolean
 }
 
@@ -52,32 +53,32 @@ export const GAMES: GameMeta[] = [
   { id: 'balloon', name: '体感打气球', desc: '打开摄像头，用头部的移动控制飞针去顶飘起来的气球；没有摄像头时手指滑动同样能玩。', stack: 'MediaPipe + Canvas', cat: '体感', glyph: '◎' },
   /* ---- 开源精选（sausi-7/games，MIT License，iframe 原样内嵌） ---- */
   { id: 'og-pacman', embed: 'pacman', open: true, name: '吃豆人', desc: '经典街机：在迷宫里吃掉全部豆子，躲开四只幽灵，吃到能量豆可以反杀。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🟡' },
-  { id: 'og-tetris', embed: 'tetris', open: true, name: '俄罗斯方块', desc: '经典落块消除：旋转拼放七种方块填满整行，行的消除越快得分越高。', stack: 'HTML5 · 开源', cat: '逻辑', glyph: '▦' },
-  { id: 'og-sudoku', embed: 'sudoku', open: true, name: '数独', desc: '9×9 数独填字：每行每列每宫 1-9 不重复，多难度可选，考验推理。', stack: 'HTML5 · 开源', cat: '逻辑', glyph: '9️⃣' },
-  { id: 'og-chess', embed: 'chess', open: true, name: '国际象棋', desc: '和电脑对弈的国际象棋：完整规则（王车易位、吃过路兵、升变），多档棋力。', stack: 'Phaser 3 · 开源', cat: '棋牌', glyph: '♟️' },
+  { id: 'og-tetris', embed: 'tetris', open: true, name: '俄罗斯方块', desc: '经典落块消除：旋转拼放七种方块填满整行，行的消除越快得分越高。', stack: 'HTML5 · 开源', cat: '逻辑', glyph: '▦' , portraitGame: true },
+  { id: 'og-sudoku', embed: 'sudoku', open: true, name: '数独', desc: '9×9 数独填字：每行每列每宫 1-9 不重复，多难度可选，考验推理。', stack: 'HTML5 · 开源', cat: '逻辑', glyph: '9️⃣' , portraitGame: true },
+  { id: 'og-chess', embed: 'chess', open: true, name: '国际象棋', desc: '和电脑对弈的国际象棋：完整规则（王车易位、吃过路兵、升变），多档棋力。', stack: 'Phaser 3 · 开源', cat: '棋牌', glyph: '♟️' , portraitGame: true },
   { id: 'og-ludo', embed: 'ludo', open: true, name: '飞行棋', desc: '四人对战的飞行棋：掷骰子起飞、撞子回家，最先全部抵达终点者胜。', stack: 'HTML5 · 开源', cat: '棋牌', glyph: '🎲' },
-  { id: 'og-tictactoe', embed: 'tic-tac-toe', open: true, name: '井字棋', desc: '经典 X/O 三连：人机对战或双人同屏，简单但想赢 AI 也不容易。', stack: 'Phaser 3 · 开源', cat: '棋牌', glyph: '⭕' },
+  { id: 'og-tictactoe', embed: 'tic-tac-toe', open: true, name: '井字棋', desc: '经典 X/O 三连：人机对战或双人同屏，简单但想赢 AI 也不容易。', stack: 'Phaser 3 · 开源', cat: '棋牌', glyph: '⭕' , portraitGame: true },
   { id: 'og-mario', embed: 'mario', open: true, name: '蘑菇冒险', desc: '马里奥式横版跳跃：跑跳踩怪、顶砖块吃蘑菇、跃过深坑抵达旗杆。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🍄' },
-  { id: 'og-doodle', embed: 'doodle-jump', open: true, name: '涂鸦跳跃', desc: '不断向上弹跳：踩着弹簧与浮台一路攀升，掉落底部即结束，看你能跳多高。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '⬆️' },
-  { id: 'og-flappy', embed: 'flappy', open: true, name: '飞翔小鸟', desc: '一点一飞：控制小鸟穿过管道缝隙，手感极简但极易上头。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🐤' },
-  { id: 'og-cutrope', embed: 'cut-rope', open: true, name: '割绳子', desc: '物理益智：剪断绳索让糖果荡进小怪物的嘴里，利用摆动与机关精准投喂。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '✂️' },
-  { id: 'og-candy', embed: 'candy-crush', open: true, name: '糖果消除', desc: '糖果版三消：交换相邻糖果凑成三连消除，连锁与特殊糖果带你拿高分。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🍬' },
+  { id: 'og-doodle', embed: 'doodle-jump', open: true, name: '涂鸦跳跃', desc: '不断向上弹跳：踩着弹簧与浮台一路攀升，掉落底部即结束，看你能跳多高。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '⬆️' , portraitGame: true },
+  { id: 'og-flappy', embed: 'flappy', open: true, name: '飞翔小鸟', desc: '一点一飞：控制小鸟穿过管道缝隙，手感极简但极易上头。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🐤' , portraitGame: true },
+  { id: 'og-cutrope', embed: 'cut-rope', open: true, name: '割绳子', desc: '物理益智：剪断绳索让糖果荡进小怪物的嘴里，利用摆动与机关精准投喂。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '✂️' , portraitGame: true },
+  { id: 'og-candy', embed: 'candy-crush', open: true, name: '糖果消除', desc: '糖果版三消：交换相邻糖果凑成三连消除，连锁与特殊糖果带你拿高分。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🍬' , portraitGame: true },
   { id: 'og-crossy', embed: 'crossy-road', open: true, name: '天天过马路', desc: '3D 过马路：一步一步往前跳，躲开车流、跳上浮木过河，走慢了会被老鹰抓走。', stack: 'Three.js · 开源', cat: '街机', glyph: '🐔' },
-  { id: 'og-whack', embed: 'whack-a-bug', open: true, name: '打地虫', desc: '限时打地鼠：虫子从洞里冒头就敲，连击有加分，考验眼疾手快。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🔨' },
-  { id: 'og-breakoid', embed: 'breakoid', open: true, name: '打砖块', desc: '街机打砖块：反弹板控制小球清空砖墙，接住掉落道具火力全开。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🕹️' },
-  { id: 'og-penalty', embed: 'penalty', open: true, name: '点球大战', desc: '点球对决：选角度力度射门，再切换守门员扑救，五轮定胜负。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '⚽' },
+  { id: 'og-whack', embed: 'whack-a-bug', open: true, name: '打地虫', desc: '限时打地鼠：虫子从洞里冒头就敲，连击有加分，考验眼疾手快。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🔨' , portraitGame: true },
+  { id: 'og-breakoid', embed: 'breakoid', open: true, name: '打砖块', desc: '街机打砖块：反弹板控制小球清空砖墙，接住掉落道具火力全开。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🕹️' , portraitGame: true },
+  { id: 'og-penalty', embed: 'penalty', open: true, name: '点球大战', desc: '点球对决：选角度力度射门，再切换守门员扑救，五轮定胜负。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '⚽' , portraitGame: true },
   { id: 'og-bowling', embed: 'bowling', open: true, name: '保龄球', desc: '十瓶保龄球：瞄准、蓄力、旋转一气呵成，全中 STRIKE 的手感最爽。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🎳', portraitGame: true },
-  { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> },
+  { id: 'og-naiwa', embed: 'big-nai-wa', name: '合成大奶娃', desc: '把水果一颗颗合成更大的水果：从葡萄一路合成到整只西瓜，落点与合成顺序是全部难点，水果堆太高就会塌。', stack: 'Canvas 2D · 开源项目', cat: '街机', glyph: '🍉', credit: <>来自 <a href="https://github.com/YHSome/BigNaiWa" target="_blank" rel="noreferrer">YHSome/BigNaiWa</a>（作者公开项目，原样内嵌运行）</> , portraitGame: true },
   /* ---- 第二批开源补充（同为 sausi-7/games，MIT，资源全部本地化，无 CDN 依赖） ---- */
   { id: 'og-6oct', embed: '6oct', open: true, name: '六角拼图', desc: '八边形瓷砖滑块：在有限的空位里挪动方块，把打乱的图案一步步复原，看着简单却极考验空间推理。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '⬡' },
   { id: 'og-alien', embed: 'alien-battle', open: true, name: '异星围城', desc: '俯视角生存射击：外星虫群从四面八方涌来，边走位边开火，撑过一波又一波进攻。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '👽' },
-  { id: 'og-bubble', embed: 'bubble-shooter', open: true, name: '泡泡龙', desc: '经典泡泡射击：瞄准同色气泡射出去，三个连成一片就消除，别让气泡堆沉到底线。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🫧' },
-  { id: 'og-basketball', embed: 'basketball', open: true, name: '街头篮球', desc: '街机投篮：调整角度与力度把球投进篮筐，连中越多分越高，手感全靠手感。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏀' },
+  { id: 'og-bubble', embed: 'bubble-shooter', open: true, name: '泡泡龙', desc: '经典泡泡射击：瞄准同色气泡射出去，三个连成一片就消除，别让气泡堆沉到底线。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🫧' , portraitGame: true },
+  { id: 'og-basketball', embed: 'basketball', open: true, name: '街头篮球', desc: '街机投篮：调整角度与力度把球投进篮筐，连中越多分越高，手感全靠手感。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏀' , portraitGame: true },
   { id: 'og-carrace', embed: 'car-race', open: true, name: '极速车流', desc: '3D 公路飙车：在车流里穿行超车，撞车即结束，挑战能跑多远。', stack: 'Three.js · 开源', cat: '3D', glyph: '🚗' },
   { id: 'og-pour', embed: 'colour-pour', open: true, name: '彩水分杯', desc: '把混在一起的彩色液体倒来倒去，同色归到同一杯即完成，是款越玩越上头的解压谜题。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🧪' },
   { id: 'og-runner', embed: 'endless-runner', open: true, name: '无尽奔跑', desc: '横版无尽跑酷：跳过障碍、收集金币，速度越来越快，看你能撑到第几米。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🏃' },
-  { id: 'og-veggie', embed: 'fruit-merge', open: true, name: '蔬菜合成', desc: '合成大西瓜的蔬菜版：从甜菜一路合成到大白菜，落点决定一切，堆出边界就结束。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🥦' },
-  { id: 'og-wordle', embed: 'wordle', open: true, name: '单词猜猜', desc: '六次机会猜出隐藏英文单词：绿色位置对、黄色字母对位置错，每天一题越猜越上瘾。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🔤' },
+  { id: 'og-veggie', embed: 'fruit-merge', open: true, name: '蔬菜合成', desc: '合成大西瓜的蔬菜版：从甜菜一路合成到大白菜，落点决定一切，堆出边界就结束。', stack: 'Phaser 3 · 开源', cat: '街机', glyph: '🥦' , portraitGame: true },
+  { id: 'og-wordle', embed: 'wordle', open: true, name: '单词猜猜', desc: '六次机会猜出隐藏英文单词：绿色位置对、黄色字母对位置错，每天一题越猜越上瘾。', stack: 'Phaser 3 · 开源', cat: '逻辑', glyph: '🔤' , portraitGame: true },
   { id: 'og-pingpong', embed: 'table-tennis', open: true, name: '乒乓对决', desc: '经典 Pong 对决：上下移动球拍接住来球，把球打过对手防线得分，先到目标分获胜。', stack: 'Phaser 3 · 开源', cat: '体育', glyph: '🏓' },
   { id: 'pool', embed: 'pool', name: '冲线台球', desc: '8 球台球：真实物理碰撞与库边反弹，向后拖拽蓄力并实时预览击球轨迹；白球固定开球点，全色/花色分组，先清台再打进黑八获胜。支持人机对战与双人轮流。', stack: 'Canvas 2D · 自研物理', cat: '体育', glyph: '🎱', credit: '原创实现：球-球弹性碰撞、库边反弹、滚动摩擦与轨迹预测均为自研' },
 ]
@@ -133,8 +134,42 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
   const [rotateMode, setRotateMode] = useState(false)
   const rotateRef = useRef(false)
   const stageRef = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  /* 运行时读取游戏画布真实宽高比（静态标记之外的兜底）：
+     有些游戏目录里配置混乱，光看源码猜不准；直接读 iframe 内实际渲染的 canvas。
+     null=还没读到；true=竖屏画布；false=横屏画布。 */
+  const [detectedPortrait, setDetectedPortrait] = useState<boolean | null>(null)
+  const isPortraitGame = meta.portraitGame || detectedPortrait === true
   const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
   const src = meta.maps ? `${base}?map=${map}` : base
+
+  /* iframe 同源，可直接读内部 canvas 的 CSS 显示尺寸判断画布方向。
+     游戏初始化时机不定，加载后多次重试；只取面积最大的 canvas（排除图标等小画布）。 */
+  const detectGameOrientation = () => {
+    try {
+      const doc = frameRef.current?.contentDocument
+      if (!doc) return
+      const canvases = Array.from(doc.querySelectorAll('canvas'))
+      if (!canvases.length) return
+      let best: HTMLCanvasElement | null = null
+      let bestArea = 0
+      for (const c of canvases) {
+        const r = c.getBoundingClientRect()
+        const area = r.width * r.height
+        if (area > bestArea) { bestArea = area; best = c }
+      }
+      if (!best || bestArea < 1000) return
+      const r = best.getBoundingClientRect()
+      setDetectedPortrait(r.height > r.width * 1.15)
+    } catch { /* 跨域或尚未就绪，忽略，下次重试 */ }
+  }
+
+  useEffect(() => {
+    setDetectedPortrait(null)
+    const tries = [400, 1200, 2500, 4000]
+    const timers = tries.map((ms) => setTimeout(detectGameOrientation, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [src])
 
   useEffect(() => {
     /* 方向判定：多信号投票 + 定时轮询，兼顾 iOS 与国产浏览器，且防误判。
@@ -145,7 +180,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
        把罩子卡死或误撤。400ms 轮询兜底——浏览器不发事件也能自行纠正。 */
     const measure = () => {
       const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
-      if (!coarse || meta.portraitGame) { setPortrait(false); return }
+      if (!coarse || isPortraitGame) { setPortrait(false); return }
       const vv = window.visualViewport
       const vw = vv?.width || window.innerWidth
       const vh = vv?.height || window.innerHeight
@@ -200,7 +235,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       document.removeEventListener('fullscreenchange', onFs)
       document.removeEventListener('webkitfullscreenchange', onFs)
     }
-  }, [meta.portraitGame])
+  }, [isPortraitGame])
 
   /* 全屏或旋转期间锁页面滚动；Escape 可退；CSS 全屏压一条历史——
      安卓返回键退出全屏而不是退出页面（视频类网站的标准做法）。 */
@@ -261,7 +296,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
     if (immersive) { exitAll(); return }
     /* iPhone Safari 竖屏握持 + 横屏游戏：直接进旋转模式才是真正能玩的解法，
        普通 CSS 全屏在竖屏下 16:9 画面只有一条，手指根本够不到虚拟摇杆。 */
-    if (portrait && !meta.portraitGame) { enterRotate(); return }
+    if (portrait && !isPortraitGame) { enterRotate(); return }
     const fallBack = () => setFsMode('fake')
     const req = el.requestFullscreen?.bind(el)
       ?? el.webkitRequestFullscreen?.bind(el)
@@ -309,9 +344,11 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           + (rotateMode ? ' og-rotate-mode' : '')}>
         <iframe
           key={map}
+          ref={frameRef}
           src={src}
           title={meta.name}
           loading="lazy"
+          onLoad={detectGameOrientation}
           allow="pointer-lock; fullscreen; gamepad; autoplay"
           allowFullScreen />
         {/* 手机竖屏提示：多信号+轮询判定，横屏/全屏/旋转后移除。
@@ -339,10 +376,10 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           type="button"
           className="og-fsbtn"
           onClick={toggleFs}
-          title={immersive ? '退出全屏' : (portrait && !meta.portraitGame ? '旋转画面游玩' : '全屏游玩')}
-          aria-label={immersive ? '退出全屏' : (portrait && !meta.portraitGame ? '旋转画面游玩' : '全屏游玩')}>
+          title={immersive ? '退出全屏' : (portrait && !isPortraitGame ? '旋转画面游玩' : '全屏游玩')}
+          aria-label={immersive ? '退出全屏' : (portrait && !isPortraitGame ? '旋转画面游玩' : '全屏游玩')}>
           <span className="og-fs-glyph">{rotateMode ? '↩' : '⛶'}</span>
-          <span>{immersive ? '退出' : (portrait && !meta.portraitGame ? '旋转' : '全屏')}</span>
+          <span>{immersive ? '退出' : (portrait && !isPortraitGame ? '旋转' : '全屏')}</span>
         </button>
       </div>
     </>
