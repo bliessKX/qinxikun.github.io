@@ -13,6 +13,7 @@
  *   demo  — 确定性生成的演示数据（默认），同一天刷新不会乱跳
  */
 import articles from '../data/articles.json'
+import { LB_BASE, LB_ENABLED } from './leaderboard'
 
 export type SourceKey = 'direct' | 'search' | 'internal' | 'social' | 'other'
 export type DeviceKey = 'desktop' | 'mobile' | 'tablet'
@@ -177,10 +178,51 @@ export function trackVisit(path: string): void {
   list.push(ev)
   const trimmed = list.length > MAX_EVENTS ? list.slice(-MAX_EVENTS) : list
   try { localStorage.setItem(KEY_VISITS, JSON.stringify(trimmed)) } catch { /* 忽略 */ }
+
+  /* 同步上报云端（不影响本地流程） */
+  void pushVisit(ev)
 }
 
 export function clearVisits(): void {
   try { localStorage.removeItem(KEY_VISITS) } catch { /* 忽略 */ }
+}
+
+/* ------------------------------------------------- 云端上报 / 拉取（Cloudflare Worker + D1） */
+
+/** 云端是否可用（VITE_LB_API_BASE 已配置） */
+export const cloudEnabled = LB_ENABLED
+
+/** 单条事件上云，fire-and-forget：失败静默，本地记录始终先行落盘 */
+function pushVisit(ev: VisitEvent): void {
+  if (!LB_ENABLED) return
+  try {
+    void fetch(`${LB_BASE}/api/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: [ev] }),
+    })
+  } catch { /* 忽略 */ }
+}
+
+/** 拉取全站访问明细（最近 days 天）；失败返回 null，调用方回退本地 */
+export async function fetchRemoteVisits(days = 60): Promise<VisitEvent[] | null> {
+  if (!LB_ENABLED) return null
+  try {
+    const res = await fetch(`${LB_BASE}/api/track/list?days=${days}`)
+    if (!res.ok) return null
+    const j = (await res.json()) as { rows?: unknown }
+    if (!Array.isArray(j.rows)) return null
+    return j.rows.filter(isVisitEvent)
+  } catch {
+    return null
+  }
+}
+
+function isVisitEvent(x: unknown): x is VisitEvent {
+  if (!x || typeof x !== 'object') return false
+  const e = x as Record<string, unknown>
+  return typeof e.ts === 'number' && typeof e.path === 'string'
+    && typeof e.session === 'string' && typeof e.ref === 'string'
 }
 
 export function exportVisits(visits: VisitEvent[], format: 'json' | 'csv'): void {

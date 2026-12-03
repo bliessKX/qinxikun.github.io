@@ -10,6 +10,7 @@ import { useRise } from '../App'
 import { token, useTheme } from '../lib/theme'
 import {
   buildSnapshot, clearVisits, exportVisits, loadVisits, pathLabel,
+  cloudEnabled, fetchRemoteVisits,
   DEVICE_META, SOURCE_META,
   type AnalyticsSnapshot, type TrendPoint, type VisitEvent,
 } from '../lib/analytics'
@@ -151,16 +152,40 @@ function StatsBody() {
   const mode = useTheme()
   const ink = useMemo(chartInk, [mode])
   // 记住数据源偏好：跳到别的页面再回来不重置
-  const [source, setSource] = useState<'demo' | 'live'>(() => {
-    try { return localStorage.getItem('nice2.stats.source') === 'live' ? 'live' : 'demo' } catch { return 'demo' }
+  const [source, setSource] = useState<'demo' | 'live' | 'cloud'>(() => {
+    try {
+      const v = localStorage.getItem('nice2.stats.source')
+      return v === 'live' || v === 'cloud' ? v : 'demo'
+    } catch { return 'demo' }
   })
   const [days, setDays] = useState<number>(14)
   const [tick, setTick] = useState(0)
+  const [cloudVisits, setCloudVisits] = useState<VisitEvent[] | null>(null)
+  const [cloudLoading, setCloudLoading] = useState(false)
 
   useEffect(() => { document.title = 'Stats — NICE.BLOG 2.0' }, [])
 
-  const visits = useMemo(() => loadVisits(source), [source, tick])
-  const s: AnalyticsSnapshot = useMemo(() => buildSnapshot(visits, days, source), [visits, days, source])
+  /* 云端数据源：进入或手动刷新时拉取最近 60 天全站明细（days ≤ 60 由 buildSnapshot 本地裁剪） */
+  useEffect(() => {
+    if (source !== 'cloud') return
+    setCloudLoading(true)
+    let alive = true
+    fetchRemoteVisits(60).then((rows) => {
+      if (!alive) return
+      setCloudVisits(rows)
+      setCloudLoading(false)
+    })
+    return () => { alive = false }
+  }, [source, tick])
+
+  const visits = useMemo(
+    () => (source === 'cloud' ? (cloudVisits ?? []) : loadVisits(source)),
+    [source, cloudVisits, tick],
+  )
+  const s: AnalyticsSnapshot = useMemo(
+    () => buildSnapshot(visits, days, source === 'cloud' ? 'live' : source),
+    [visits, days, source],
+  )
 
   const refresh = () => setTick((t) => t + 1)
   const doExport = (format: 'json' | 'csv') => {
@@ -214,11 +239,15 @@ function StatsBody() {
         <Segmented
           value={source}
           onChange={(v) => {
-            const next = v as 'demo' | 'live'
+            const next = v as 'demo' | 'live' | 'cloud'
             setSource(next)
             try { localStorage.setItem('nice2.stats.source', next) } catch { /* 忽略 */ }
           }}
-          options={[{ label: '演示数据', value: 'demo' }, { label: '本设备记录', value: 'live' }]}
+          options={[
+            { label: '演示数据', value: 'demo' },
+            { label: '本设备记录', value: 'live' },
+            ...(cloudEnabled ? [{ label: '全站数据（云端）', value: 'cloud' as const }] : []),
+          ]}
         />
         <Segmented
           value={days}
@@ -248,8 +277,10 @@ function StatsBody() {
         </div>
       </div>
 
-      {source === 'live' && s.total === 0 ? (
-        <Card className="stats-card"><Empty description="这台设备还没有访问记录，先去逛几页再回来看看。" /></Card>
+      {source === 'cloud' && cloudLoading ? (
+        <Card className="stats-card"><Empty description="正在拉取全站访问数据…" /></Card>
+      ) : (source === 'live' || source === 'cloud') && s.total === 0 ? (
+        <Card className="stats-card"><Empty description={source === 'cloud' ? '云端还没有任何访问记录，先去逛几页再回来看看。' : '这台设备还没有访问记录，先去逛几页再回来看看。'} /></Card>
       ) : (
         <>
           <div className="stats-kpis">

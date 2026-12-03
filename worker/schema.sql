@@ -10,3 +10,20 @@ CREATE TABLE IF NOT EXISTS scores (
 
 CREATE INDEX IF NOT EXISTS idx_scores_game_score ON scores (game_id, score);
 CREATE INDEX IF NOT EXISTS idx_scores_game_player ON scores (game_id, player_id);
+
+-- 访问统计明细表：每次路由切换一条（PV），session 去重近似 UV
+CREATE TABLE IF NOT EXISTS visits (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts       INTEGER NOT NULL,
+  path     TEXT    NOT NULL,
+  ref      TEXT    NOT NULL DEFAULT 'other',
+  referrer TEXT    NOT NULL DEFAULT '',
+  session  TEXT    NOT NULL,
+  device   TEXT    NOT NULL DEFAULT 'desktop',
+  browser  TEXT    NOT NULL DEFAULT '',
+  dwell    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits (ts);
+CREATE INDEX IF NOT EXISTS idx_visits_path ON visits (path);
+CREATE INDEX IF NOT EXISTS idx_visits_session ON visits (session);

@@ -153,6 +153,64 @@ export default {
       return json({ ok: true }, 200, env)
     }
 
+    /* ---- 访问统计：上报（/stats 前端路由变化时批量推送） ---- */
+    if (url.pathname === '/api/track' && request.method === 'POST') {
+      let body: { events?: unknown }
+      try {
+        body = (await request.json()) as { events?: unknown }
+      } catch {
+        return json({ error: 'bad json' }, 400, env)
+      }
+      if (!Array.isArray(body.events)) return json({ error: 'bad events' }, 400, env)
+
+      const now = Date.now()
+      let saved = 0
+      for (const raw of body.events.slice(0, 50)) {
+        if (!raw || typeof raw !== 'object') continue
+        const e = raw as Record<string, unknown>
+        const ts = Number(e.ts)
+        const path = String(e.path || '/').slice(0, 200)
+        const ref = String(e.ref || 'other').slice(0, 16)
+        const referrer = String(e.referrer || '').slice(0, 500)
+        const session = String(e.session || '').slice(0, 64)
+        const device = String(e.device || 'desktop').slice(0, 16)
+        const browser = String(e.browser || '').slice(0, 32)
+        const dwell = Math.max(0, Math.min(86400, Math.round(Number(e.dwell) || 0)))
+        /* 只收 90 天内、未来 1 天内的合法时间戳，其余丢弃 */
+        if (!Number.isFinite(ts) || ts < now - 90 * 86400000 || ts > now + 86400000 || !path) continue
+        await env.DB.prepare(
+          'INSERT INTO visits (ts, path, ref, referrer, session, device, browser, dwell) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+          .bind(ts, path, ref, referrer, session, device, browser, dwell)
+          .run()
+        saved++
+      }
+      return json({ ok: true, saved }, 200, env)
+    }
+
+    /* ---- 访问统计：拉取（/stats 页「云端」数据源） ---- */
+    if (url.pathname === '/api/track/list' && request.method === 'GET') {
+      const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 60, 1), 90)
+      const max = Math.min(Math.max(Number(url.searchParams.get('max')) || 10000, 1), 20000)
+      const since = Date.now() - days * 86400000
+      const { results } = await env.DB.prepare(
+        'SELECT ts, path, ref, referrer, session, device, browser, dwell FROM visits WHERE ts >= ? ORDER BY ts ASC LIMIT ?',
+      )
+        .bind(since, max)
+        .all()
+      const rows = (results || []).map((r) => ({
+        ts: Number(r.ts),
+        path: String(r.path),
+        ref: String(r.ref),
+        referrer: String(r.referrer),
+        session: String(r.session),
+        device: String(r.device),
+        browser: String(r.browser),
+        dwell: Number(r.dwell),
+      }))
+      return json({ rows }, 200, env)
+    }
+
     return json({ error: 'not found' }, 404, env)
   },
 }
