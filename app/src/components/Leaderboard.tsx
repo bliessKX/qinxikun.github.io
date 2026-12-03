@@ -5,11 +5,24 @@ import {
   playerId,
   playerName,
   setPlayerName,
+  type LbPeriod,
   type LbRow,
 } from '../lib/leaderboard'
 
-/** 游戏页内嵌排行榜面板：Top 20，每 15 秒自动刷新，支持改展示名。
+/** 游戏页内嵌排行榜面板：总榜/周榜/月榜切换，Top 20，每 15 秒自动刷新，支持改展示名。
  *  未配置 VITE_LB_API_BASE 时不渲染（站点保持纯静态行为）。 */
+
+const PERIODS: Array<{ key: LbPeriod; label: string }> = [
+  { key: 'all', label: '总榜' },
+  { key: 'week', label: '周榜' },
+  { key: 'month', label: '月榜' },
+]
+
+const EMPTY_HINT: Record<LbPeriod, string> = {
+  all: '还没有人上榜 —— 打一局，留下第一个成绩。',
+  week: '本周还没人上榜 —— 本周一 0 点后的成绩才算，来抢占榜首。',
+  month: '本月还没人上榜 —— 这个月 1 号后的成绩才算，来抢占榜首。',
+}
 
 const fmtTime = (ts: number) => {
   const d = new Date(ts)
@@ -20,19 +33,21 @@ export default function Leaderboard({ gameId, scoreSuffix = '' }: { gameId: stri
   const [rows, setRows] = useState<LbRow[] | null>(null)
   const [dead, setDead] = useState(false)
   const [name, setName] = useState(playerName())
+  const [period, setPeriod] = useState<LbPeriod>('all')
   const me = playerId()
 
   const load = useCallback(async () => {
-    const r = await fetchLeaderboard(gameId, 20)
+    const r = await fetchLeaderboard(gameId, 20, period)
     if (r === null) setDead(true)
     else {
       setRows(r)
       setDead(false)
     }
-  }, [gameId])
+  }, [gameId, period])
 
   useEffect(() => {
     if (!LB_ENABLED) return
+    setRows(null)
     load()
     const t = window.setInterval(load, 15000)
     return () => window.clearInterval(t)
@@ -56,6 +71,25 @@ export default function Leaderboard({ gameId, scoreSuffix = '' }: { gameId: stri
       }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <h3 style={{ margin: 0, fontSize: 15 }}>🏆 排行榜</h3>
+        <div style={{ display: 'flex', gap: 4 }}>
+          {PERIODS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => setPeriod(p.key)}
+              style={{
+                fontSize: 12,
+                padding: '3px 10px',
+                borderRadius: 8,
+                border: `1px solid ${period === p.key ? '#f0a832' : 'rgba(232,227,216,.2)'}`,
+                background: period === p.key ? 'rgba(240,168,50,.14)' : 'transparent',
+                color: period === p.key ? '#f0a832' : 'inherit',
+                cursor: 'pointer',
+              }}>
+              {p.label}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           onClick={load}
@@ -96,7 +130,7 @@ export default function Leaderboard({ gameId, scoreSuffix = '' }: { gameId: stri
 
       {dead && <p style={{ margin: '12px 0 0', fontSize: 12.5, opacity: 0.6 }}>排行榜暂时连不上，稍后再试。</p>}
       {!dead && rows && rows.length === 0 && (
-        <p style={{ margin: '12px 0 0', fontSize: 12.5, opacity: 0.6 }}>还没有人上榜 —— 打一局，留下第一个成绩。</p>
+        <p style={{ margin: '12px 0 0', fontSize: 12.5, opacity: 0.6 }}>{EMPTY_HINT[period]}</p>
       )}
       {!dead && rows && rows.length > 0 && (
         <ol style={{ margin: '12px 0 0', padding: 0, listStyle: 'none' }}>

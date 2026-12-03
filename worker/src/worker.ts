@@ -80,7 +80,20 @@ export default {
     if (url.pathname === '/api/leaderboard' && request.method === 'GET') {
       const gameId = url.searchParams.get('gameId') || ''
       const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 20, 1), 100)
+      const period = url.searchParams.get('period') || 'all'
       if (!GAME_RE.test(gameId)) return json({ error: 'bad gameId' }, 400, env)
+      if (period !== 'all' && period !== 'week' && period !== 'month') return json({ error: 'bad period' }, 400, env)
+
+      /* 周界（周一 0 点）/ 月界（1 号 0 点）按 UTC+8 计算 */
+      const now = Date.now()
+      const shifted = new Date(now + 8 * 3600000) /* 先拨到东八区再取 UTC 分量 */
+      let since = 0
+      if (period === 'week') {
+        const daysFromMonday = (shifted.getUTCDay() + 6) % 7
+        since = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate() - daysFromMonday) - 8 * 3600000
+      } else if (period === 'month') {
+        since = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), 1) - 8 * 3600000
+      }
 
       const lower = LOWER_BETTER.has(gameId)
       const agg = lower ? 'MIN' : 'MAX'
@@ -88,12 +101,12 @@ export default {
       const { results } = await env.DB.prepare(
         `SELECT player_id AS playerId, name, ${agg}(score) AS score, MIN(created_at) AS createdAt
            FROM scores
-          WHERE game_id = ?
+          WHERE game_id = ? AND created_at >= ?
           GROUP BY player_id
           ORDER BY score ${dir}
           LIMIT ?`,
       )
-        .bind(gameId, limit)
+        .bind(gameId, since, limit)
         .all()
 
       const rows: LbResultRow[] = (results || []).map((r, i) => ({

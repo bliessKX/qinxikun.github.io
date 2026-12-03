@@ -49,11 +49,14 @@ export interface LbRow {
   createdAt: number
 }
 
+/** 榜单周期：all 总榜 / week 周一 0 点起（北京时间）/ month 每月 1 号起 */
+export type LbPeriod = 'all' | 'week' | 'month'
+
 /** 取某游戏的 Top N；网络失败返回 null（页面展示「暂时连不上」） */
-export async function fetchLeaderboard(gameId: string, limit = 20): Promise<LbRow[] | null> {
+export async function fetchLeaderboard(gameId: string, limit = 20, period: LbPeriod = 'all'): Promise<LbRow[] | null> {
   if (!LB_ENABLED) return null
   try {
-    const res = await fetch(`${LB_BASE}/api/leaderboard?gameId=${encodeURIComponent(gameId)}&limit=${limit}`)
+    const res = await fetch(`${LB_BASE}/api/leaderboard?gameId=${encodeURIComponent(gameId)}&limit=${limit}&period=${period}`)
     if (!res.ok) return null
     const j = (await res.json()) as { rows?: LbRow[] }
     return Array.isArray(j.rows) ? j.rows : null
