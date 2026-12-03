@@ -72,6 +72,7 @@
     aim: { x: 0, y: 0 },     // 指针逻辑坐标
     power: 0,
     lastHitGroup: null,
+    prevPocketed: [],        // 击球瞬间已落在袋中的球号（用于区分"本杆新进"）
     msg: '',
     aiTimer: null,
   }
@@ -103,6 +104,7 @@
     rack()
     S.turn = 0; S.groups = [null, null]; S.opened = false
     S.phase = 'aim'; S.winner = null; S.aiming = false; S.power = 0
+    S.prevPocketed = []
     setMsg('按住并<b>向后拖拽</b>瞄准蓄力，松手击球。虚线是预测轨迹。')
     updateHUD()
   }
@@ -156,6 +158,7 @@
     cue.vx = dx * speed; cue.vy = dy * speed
     S.phase = 'roll'
     S.lastHitGroup = null
+    S.prevPocketed = balls.filter(b => b.pocketed).map(b => b.n)
     S.power = 0
     setMsg('球在滚动…')
     updateHUD()
@@ -247,17 +250,18 @@
   function settle() {
     const p = S.turn
     const opp = 1 - p
-    const made = balls.filter(b => b.pocketed && b.n !== 0)
+    // 只统计本杆新进的球（pocketed 是累计标记，直接过滤会把历史进球算进来，
+    // 导致进过一次球后永远"续杆"——空杆不换人的 bug 根源）
+    const made = balls.filter(b => b.pocketed && b.n !== 0 && !S.prevPocketed.includes(b.n))
     const cueScratch = cue.pocketed
     const madeGroups = new Set(made.map(b => b.group))
 
-    // 开球定组：开球后首个合法进球定组
+    // 开球定组：开球后首个合法进球定组（进的球属于哪组，击球者就分到哪组）
     if (!S.opened && made.length && !cueScratch) {
       const first = made[0].group === 'eight' ? null : made[0].group
       if (first) {
-        const flip = Math.random() < 0.5
-        S.groups[p] = flip ? first : (first === 'solid' ? 'stripe' : 'solid')
-        S.groups[opp] = S.groups[p] === 'solid' ? 'stripe' : 'solid'
+        S.groups[p] = first
+        S.groups[opp] = first === 'solid' ? 'stripe' : 'solid'
         S.opened = true
       }
     }
