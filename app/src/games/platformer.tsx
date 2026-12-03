@@ -13,6 +13,21 @@ import { buildLevel, LEVEL_COUNT, LEVELS_PER_LAYER, LAYER_COUNT, LAYERS, WORLD_H
 const W = 720, H = WORLD_H
 const LS_KEY = 'platformer.progress.v2'
 
+/** 11 层背景图文件名（与 public/bg/platformer/ 下的资源一一对应） */
+const BG_FILES: string[] = [
+  '00-grass.jpg',   // 草地平原
+  '02-desert.jpg',  // 沙丘峡谷
+  '23-factory.jpg', // 锈蚀工厂
+  '07-snow.jpg',    // 冰霜长廊
+  '22-volcano.jpg', // 熔岩深坑
+  '06-float.jpg',   // 浮空岛
+  '13-neon.jpg',    // 夜市屋顶
+  '12-storm.jpg',   // 风暴塔
+  '29-matrix.jpg',  // 终局矩阵
+  '36-clock.jpg',   // 暗夜钟楼
+  '33-throne.jpg',  // 终焉王座
+]
+
 function readProgress(): number {
   try {
     const raw = localStorage.getItem(LS_KEY)
@@ -119,9 +134,17 @@ class PlatformerScene extends Phaser.Scene {
     this.spikes = this.physics.add.staticGroup()
     this.boxes = this.physics.add.staticGroup()
     this.flagBox = this.physics.add.staticGroup()
-    /* 每层换一套配色与背景色 */
+    /* 每层换一套配色与主题背景图 */
     const brickKey = 'brick' + L.theme.id
     this.cameras.main.setBackgroundColor(L.theme.bg)
+    /* 背景图：按视口铺满，scrollFactor 0.15 做视差（相机跟随时背景缓慢移动）。
+       上面盖一层主题色半透明蒙版，压暗照片保证平台/金币/尖刺清晰可读。 */
+    if (this.bgSprite) this.bgSprite.destroy()
+    if (this.bgDark) this.bgDark.destroy()
+    this.bgSprite = this.add.image(0, 0, 'bg' + L.theme.id).setOrigin(0, 0)
+    this.bgSprite.setDisplaySize(W, H).setScrollFactor(0.15).setDepth(-100)
+    this.bgDark = this.add.rectangle(0, 0, W, H, L.theme.bg, 0.46)
+      .setOrigin(0, 0).setScrollFactor(0).setDepth(-99)
     for (const [x, y, w] of L.plats) {
       for (let bx = 0; bx < w; bx += 32) this.plats.create(x + bx + 16, y + 8, brickKey)
     }
@@ -146,8 +169,26 @@ class PlatformerScene extends Phaser.Scene {
     bridge.onProgress(0)
   }
 
+  /** 每层主题背景图：11 张本地资源，对应 LAYERS 的 id。
+   *  网上素材 9 张（Unsplash，已本地化）+ 生成 2 张（熔岩/工厂），
+   *  统一 1600×900 暗调场景图；运行时按视口铺满并做视差滚动。 */
+  private bgSprite?: Phaser.GameObjects.Image
+  private bgDark?: Phaser.GameObjects.Rectangle
+
   create() {
     this.makeTextures()
+    /* 预加载 11 层背景；加载完成后才进入关卡，避免首帧黑屏。
+       scene.restart() 会重跑 create，但纹理已缓存，load 会立即完成。 */
+    if (!this.textures.exists('bg0')) {
+      LAYERS.forEach((L) => this.load.image('bg' + L.id, `${import.meta.env.BASE_URL}bg/platformer/${BG_FILES[L.id]}`))
+      this.load.once('complete', () => this.startGame())
+      this.load.start()
+      return
+    }
+    this.startGame()
+  }
+
+  startGame() {
     /* scene.restart() 复用同一实例，类字段不会自动归零，这里显式重置 */
     this.score = 0; this.lives = 3
     this.jumpCd = 0; this.hurtCd = 0; this.passing = false
@@ -218,6 +259,8 @@ class PlatformerScene extends Phaser.Scene {
   }
 
   update(_t: number, delta: number) {
+    /* 背景异步加载期间 player/current 尚未创建，跳过本帧逻辑 */
+    if (!this.player || !this.current) return
     this.jumpCd = Math.max(0, this.jumpCd - delta)
     this.hurtCd = Math.max(0, this.hurtCd - delta)
     const kb = this.input.keyboard!
