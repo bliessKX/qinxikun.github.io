@@ -99,55 +99,98 @@ const GAME_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
 /** 内嵌式游戏：可选带多地图选择，地图通过 URL query 传给被嵌入页面 */
 function EmbedGame({ meta }: { meta: GameMeta }) {
   const [map, setMap] = useState(meta.maps?.[0]?.id ?? '')
-  const [fs, setFs] = useState(false)
+  /* 全屏状态：null 未全屏；'api' 真全屏（Fullscreen API）；'fake' CSS 伪全屏兜底。
+     iOS Safari / 微信 X5 / 部分国产浏览器不支持元素级 Fullscreen API，
+     点全屏只会"伪全屏"（隐藏地址栏），此时必须落回 CSS fixed 全屏，否则罩子挡画面没法玩。 */
+  const [fsMode, setFsMode] = useState<null | 'api' | 'fake'>(null)
   /* 竖屏提示用 JS 实测视口判定，不依赖 CSS media query：
-     部分手机浏览器（尤其 iframe / 全屏切换后）(orientation:portrait) 不会同步刷新，
-     导致横屏了提示还在、挡住 iframe 进不了游戏。 */
+     部分手机浏览器（尤其 iframe / 全屏切换后）(orientation:portrait) 不会同步刷新。
+     只信视口宽高 —— screen.orientation.type 在很多手机浏览器横屏后不刷新，
+     之前用「视口 || orientation」取或，orientation 陈旧值会把罩子卡死在画面上。 */
   const [portrait, setPortrait] = useState(false)
+  const [ignoreRotate, setIgnoreRotate] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const base = `${import.meta.env.BASE_URL}ogames/${meta.embed}/index.html`
   const src = meta.maps ? `${base}?map=${map}` : base
 
   useEffect(() => {
-    const onFs = () => setFs(!!document.fullscreenElement)
-    /* 用视口宽高比判定，最可靠；兼容 screen.orientation 作为兜底 */
+    /* 只信视口宽高比；orientationchange 在很多浏览器先于尺寸更新触发，
+       因此事件后延迟多次重测，并监听 visualViewport 兜底。 */
     const measure = () => {
       const coarse = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0
-      const byViewport = window.innerHeight > window.innerWidth
-      const type = screen.orientation && screen.orientation.type
-      const byScreen = type ? String(type).indexOf('portrait') === 0 : byViewport
-      setPortrait(coarse && (byViewport || byScreen))
+      setPortrait(coarse && window.innerHeight > window.innerWidth)
+    }
+    const measureSoon = () => {
+      measure()
+      ;[120, 350, 800].forEach((ms) => setTimeout(measure, ms))
+    }
+    const onFs = () => {
+      if (document.fullscreenElement) {
+        setFsMode('api')
+      } else {
+        /* API 全屏退出后清状态；fake 模式不受 fullscreenchange 影响 */
+        setFsMode((m) => (m === 'api' ? null : m))
+      }
     }
     measure()
     window.addEventListener('resize', measure)
-    window.addEventListener('orientationchange', measure)
+    window.visualViewport?.addEventListener('resize', measure)
+    window.addEventListener('orientationchange', measureSoon)
     document.addEventListener('fullscreenchange', onFs)
-    document.addEventListener('fullscreenchange', measure)
     return () => {
       window.removeEventListener('resize', measure)
-      window.removeEventListener('orientationchange', measure)
+      window.visualViewport?.removeEventListener('resize', measure)
+      window.removeEventListener('orientationchange', measureSoon)
       document.removeEventListener('fullscreenchange', onFs)
-      document.removeEventListener('fullscreenchange', measure)
     }
   }, [])
 
-  /* 全屏整个画面容器（含右下角按钮），全屏后按钮仍在、可再次点击退出，类似视频全屏 */
+  /* CSS 伪全屏时锁页面滚动，Escape 可退出 */
+  useEffect(() => {
+    if (fsMode !== 'fake') return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFsMode(null) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [fsMode])
+
+  /* 全屏整个画面容器（含右下角按钮），全屏后按钮仍在、可再次点击退出，类似视频全屏。
+     API 不可用或 800ms 内没真正进入全屏（伪全屏浏览器）→ 落回 CSS fixed 全屏。 */
   const toggleFs = () => {
     const el = stageRef.current
     if (!el) return
-    const anyEl = el as HTMLDivElement & { webkitRequestFullscreen?: () => void }
-    try {
+    if (fsMode) {
       if (document.fullscreenElement) {
-        void document.exitFullscreen()
-      } else if (el.requestFullscreen) {
-        void el.requestFullscreen({ navigationUI: 'hide' })
-      } else if (anyEl.webkitRequestFullscreen) {
-        anyEl.webkitRequestFullscreen()
+        void document.exitFullscreen().catch(() => setFsMode(null))
       } else {
-        window.alert('当前浏览器不支持网页全屏。\n手机上请横屏游玩，或在浏览器菜单里选择「添加到主屏幕」获得全屏体验。')
+        setFsMode(null)
       }
-    } catch {
-      window.alert('浏览器拒绝了全屏请求。\n手机上请横屏游玩，或在浏览器菜单里选择「添加到主屏幕」。')
+      return
+    }
+    const anyEl = el as HTMLDivElement & { webkitRequestFullscreen?: () => void }
+    const fallBack = () => setFsMode('fake')
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        const p = el.requestFullscreen({ navigationUI: 'hide' })
+        if (p && typeof p.catch === 'function') p.catch(fallBack)
+        /* 兜底：伪全屏浏览器可能 resolve 却不产生 fullscreenElement */
+        setTimeout(() => { if (!document.fullscreenElement) setFsMode((m) => (m === null ? 'fake' : m)) }, 800)
+      } catch {
+        fallBack()
+      }
+    } else if (typeof anyEl.webkitRequestFullscreen === 'function') {
+      try {
+        anyEl.webkitRequestFullscreen()
+        setTimeout(() => { if (!document.fullscreenElement) setFsMode((m) => (m === null ? 'fake' : m)) }, 800)
+      } catch {
+        fallBack()
+      }
+    } else {
+      fallBack()
     }
   }
 
@@ -175,7 +218,9 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       )}
       <div
         ref={stageRef}
-        className={(meta.maps ? 'cs-frame' : 'og-frame') + (portrait && !fs ? ' is-rotating' : '')}>
+        className={(meta.maps ? 'cs-frame' : 'og-frame')
+          + (portrait && !fsMode && !ignoreRotate ? ' is-rotating' : '')
+          + (fsMode === 'fake' ? ' og-fs-fake' : '')}>
         <iframe
           key={map}
           src={src}
@@ -183,11 +228,17 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           loading="lazy"
           allow="pointer-lock; fullscreen; gamepad; autoplay"
           allowFullScreen />
-        {/* 手机竖屏提示：JS 实测判定，横屏或全屏后立即移除，绝不挡住 iframe */}
-        {portrait && !fs && (
+        {/* 手机竖屏提示：JS 实测视口判定，横屏或全屏后移除；可点「仍要竖屏玩」手动关闭 */}
+        {portrait && !fsMode && !ignoreRotate && (
           <div className="cs-rotate" role="note">
             <b>请横屏游玩</b>
-            <span>横屏后点击画面开始行动；左手拇指推动移动，右手拇指滑动转视角</span>
+            <span>横屏后画面更大更好操作；左手拇指推动移动，右手拇指滑动转视角</span>
+            <button
+              type="button"
+              className="cs-rotate-skip"
+              onClick={(e) => { e.stopPropagation(); setIgnoreRotate(true) }}>
+              仍要竖屏游玩 →
+            </button>
           </div>
         )}
         {/* 右下角全屏按钮：对所有内嵌游戏生效；按钮在画面容器内，全屏后仍在可退出 */}
@@ -195,10 +246,10 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
           type="button"
           className="og-fsbtn"
           onClick={toggleFs}
-          title={fs ? '退出全屏' : '全屏游玩'}
-          aria-label={fs ? '退出全屏' : '全屏游玩'}>
-          {fs ? '⛶' : '⛶'}
-          <span>{fs ? '退出全屏' : '全屏'}</span>
+          title={fsMode ? '退出全屏' : '全屏游玩'}
+          aria-label={fsMode ? '退出全屏' : '全屏游玩'}>
+          <span className="og-fs-glyph">⛶</span>
+          <span>{fsMode ? '退出全屏' : '全屏'}</span>
         </button>
       </div>
     </>
