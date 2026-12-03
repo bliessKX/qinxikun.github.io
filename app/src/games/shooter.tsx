@@ -1,311 +1,205 @@
 import { useEffect, useRef, useState } from 'react'
 import Phaser from 'phaser'
+import { ShooterScene, bridge, W, H, type GameMode, type HudData } from './shooterEngine'
+import {
+  DIFFICULTIES, SHIPS, ENEMIES, COIN,
+  loadSave, writeSave,
+  type DifficultyKey, type SaveData,
+} from './shooterConfig'
 
-/* 星河突击 —— Phaser 3 太空射击。
- * 全部贴图运行时用 Graphics.generateTexture 生成，零静态资源。
- * 玩法：←→/AD 移动，空格或点击射击；敌机编队左右压进 + 随机俯冲，
- *       击落敌机得分，每 5 波提速；被撞或中弹扣命，3 命通关无尽模式。 */
+/** 星河突击 —— 双模式太空射击
+ *  无限模式：敌机/伤害随时间叠加增大；闯关模式：关卡递进难度提升。
+ *  击败敌机/通关得金币，商店购买战机皮肤，进度存 localStorage。
+ */
 
-const W = 720, H = 480
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0')
 
-const PALETTE = {
-  bg: 0x0b0e14,
-  amber: 0xf0a832,
-  cyan: 0x4dd8e6,
-  green: 0x7bc96f,
-  red: 0xe06c60,
-  dim: 0x232b3b,
-  ink: 0xe8e3d8,
-}
-
-function makeTextures(scene: Phaser.Scene) {
-  const g = scene.add.graphics()
-  /* 玩家战机：三角 */
-  g.fillStyle(PALETTE.amber, 1)
-  g.beginPath(); g.moveTo(18, 0); g.lineTo(0, 32); g.lineTo(36, 32); g.closePath(); g.fillPath()
-  g.fillStyle(PALETTE.cyan, 1)
-  g.fillRect(15, 26, 6, 6)
-  g.generateTexture('player', 36, 32)
-  /* 敌机：倒三角 + 底触角 */
-  g.clear()
-  g.fillStyle(PALETTE.red, 1)
-  g.beginPath(); g.moveTo(16, 28); g.lineTo(0, 4); g.lineTo(32, 4); g.closePath(); g.fillPath()
-  g.fillStyle(PALETTE.red, 1)
-  g.fillRect(14, 0, 4, 8)
-  g.generateTexture('enemy', 32, 32)
-  /* 俯冲敌机 */
-  g.clear()
-  g.fillStyle(PALETTE.cyan, 1)
-  g.beginPath(); g.moveTo(16, 26); g.lineTo(0, 4); g.lineTo(32, 4); g.closePath(); g.fillPath()
-  g.generateTexture('diver', 32, 32)
-  /* 子弹 */
-  g.clear()
-  g.fillStyle(PALETTE.cyan, 1); g.fillRect(0, 0, 4, 12)
-  g.generateTexture('bullet', 4, 12)
-  g.clear()
-  g.fillStyle(PALETTE.red, 1); g.fillRect(0, 0, 4, 10)
-  g.generateTexture('ebullet', 4, 10)
-  /* 星尘 */
-  g.clear()
-  g.fillStyle(0xffffff, 0.5); g.fillRect(0, 0, 2, 2)
-  g.generateTexture('star', 2, 2)
-  g.destroy()
-}
-
-/* React ↔ Phaser 的回调桥：React 挂载前写入，场景 create 时读取。 */
-const bridge = { onGameOver: (_score: number, _wave: number) => {} }
-
-class ShooterScene extends Phaser.Scene {
-  player!: Phaser.Physics.Arcade.Image
-  bullets!: Phaser.Physics.Arcade.Group
-  ebullets!: Phaser.Physics.Arcade.Group
-  enemies!: Phaser.Physics.Arcade.Group
-  stars!: Phaser.Physics.Arcade.Group
-  cursors!: Phaser.Types.Input.Keyboard.CursorKeys
-  score = 0
-  lives = 3
-  wave = 1
-  canFire = 0
-  enemyDir = 1
-  enemySpeed = 40
-  fireCd = 900 /* 敌方编队开火间隔 ms */
-  nextFire = 0
-  nextDive = 0
-  infoText!: Phaser.GameObjects.Text
-  bannerText!: Phaser.GameObjects.Text
-  running = false
-
-  constructor() { super('shooter') }
-
-  create() {
-    makeTextures(this)
-    this.cursors = this.input.keyboard!.createCursorKeys()
-    this.score = 0; this.lives = 3; this.wave = 1
-    this.enemyDir = 1; this.enemySpeed = 40; this.fireCd = 900
-    this.running = false
-
-    /* 星野背景 */
-    this.stars = this.physics.add.group()
-    for (let i = 0; i < 60; i++) {
-      const s = this.stars.create(Math.random() * W, Math.random() * H, 'star') as Phaser.Physics.Arcade.Image
-      s.setVelocityY(20 + Math.random() * 60)
-      s.setDepth(-10)
-    }
-
-    this.player = this.physics.add.image(W / 2, H - 50, 'player')
-    this.player.setDamping(true).setDrag(0.88)
-    this.player.setCollideWorldBounds(true)
-
-    this.bullets = this.physics.add.group({ classType: Phaser.Physics.Arcade.Image, maxSize: 30 })
-    this.ebullets = this.physics.add.group({ classType: Phaser.Physics.Arcade.Image, maxSize: 40 })
-    this.enemies = this.physics.add.group()
-
-    this.infoText = this.add.text(12, 10, '', {
-      fontFamily: 'Consolas, monospace', fontSize: '14px', color: '#e8e3d8',
-    })
-    this.bannerText = this.add.text(W / 2, H / 2 - 40, '', {
-      fontFamily: 'Consolas, monospace', fontSize: '28px', color: '#f0a832', align: 'center',
-    }).setOrigin(0.5).setDepth(50)
-    this.showBanner(`WAVE ${this.wave}`, '按空格或点击开始')
-    this.input.keyboard!.on('keydown-SPACE', () => this.startOrRestart())
-    this.input.on('pointerdown', () => this.startOrRestart())
-
-    /* 子弹 × 敌机 */
-    this.physics.add.overlap(this.bullets, this.enemies, (_b, eObj) => {
-      const e = eObj as Phaser.Physics.Arcade.Image
-      if (!e.active) return
-      e.destroy(); (_b as Phaser.Physics.Arcade.Image).destroy()
-      this.addScore(e.texture.key === 'diver' ? 30 : 10)
-      /* 爆炸粒子：直接用一个短寿命的星形贴图 */
-      const boom = this.add.image(e.x, e.y, 'star').setScale(6).setTint(0xf0a832)
-      this.tweens.add({ targets: boom, scale: 0, alpha: 0, duration: 220, onComplete: () => boom.destroy() })
-      if (this.enemies.countActive() === 0) this.nextWave()
-    })
-    /* 敌弹 / 敌机 × 玩家 */
-    const hitPlayer = () => this.hitPlayer()
-    this.physics.add.overlap(this.player, this.ebullets, (_p, bObj) => {
-      const b = bObj as Phaser.Physics.Arcade.Image
-      if (!b.active) return
-      b.destroy(); hitPlayer()
-    })
-    this.physics.add.overlap(this.player, this.enemies, (_p, eObj) => {
-      const e = eObj as Phaser.Physics.Arcade.Image
-      if (!e.active) return
-      e.destroy(); hitPlayer()
-    })
-
-    this.spawnWave()
-    this.updateHUD()
-  }
-
-  startOrRestart() {
-    if (this.running) return
-    if (this.lives <= 0) { this.scene.restart(); return }
-    this.running = true
-    this.bannerText.setVisible(false)
-  }
-
-  showBanner(title: string, sub: string) {
-    this.bannerText.setText(`${title}\n${sub}`).setVisible(true)
-  }
-
-  addScore(n: number) {
-    this.score += n
-    this.updateHUD()
-  }
-
-  hitPlayer() {
-    if (!this.running) return
-    this.lives -= 1
-    this.updateHUD()
-    this.cameras.main.shake(150, 0.01)
-    const boom = this.add.image(this.player.x, this.player.y, 'star').setScale(10).setTint(0xe06c60)
-    this.tweens.add({ targets: boom, scale: 0, alpha: 0, duration: 300, onComplete: () => boom.destroy() })
-    if (this.lives <= 0) {
-      this.running = false
-      this.player.setActive(false).setVisible(false)
-      this.showBanner('GAME OVER', `得分 ${this.score} · 空格重开`)
-      bridge.onGameOver(this.score, this.wave)
-    }
-  }
-
-  spawnWave() {
-    const rows = Math.min(2 + Math.floor(this.wave / 2), 4)
-    const cols = 8
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const e = this.enemies.create(80 + c * 72, 70 + r * 52, 'enemy') as Phaser.Physics.Arcade.Image
-        e.setData('row', r)
-      }
-    }
-    this.enemySpeed = 40 + this.wave * 8
-    this.fireCd = Math.max(320, 900 - this.wave * 70)
-  }
-
-  nextWave() {
-    this.wave += 1
-    this.running = false
-    this.showBanner(`WAVE ${this.wave}`, '编队全灭 · 空格继续')
-    this.time.delayedCall(600, () => {
-      this.spawnWave()
-      this.updateHUD()
-    })
-  }
-
-  updateHUD() {
-    this.infoText.setText(
-      `SCORE ${String(this.score).padStart(6, '0')}   WAVE ${this.wave}   LIVES ${'◆'.repeat(Math.max(this.lives, 0))}`)
-  }
-
-  update(_time: number, delta: number) {
-    /* 星野循环 */
-    this.stars.children.each((s) => {
-      const img = s as Phaser.Physics.Arcade.Image
-      if (img.y > H) { img.y = 0; img.x = Math.random() * W }
-      return true
-    })
-
-    if (!this.running) { this.player.setVelocityX(0); return }
-
-    /* 玩家操控：触屏拖动 > 键盘 */
-    const kb = this.input.keyboard!
-    const left = this.cursors.left.isDown || kb.addKey('A').isDown
-    const right = this.cursors.right.isDown || kb.addKey('D').isDown
-    const ptr = this.input.activePointer
-    if (ptr.isDown && ptr.worldX >= 0 && ptr.worldX <= W) {
-      /* 手指按住哪里，战机就飞向哪里（同时保留按住自动开火） */
-      const targetX = Phaser.Math.Clamp(ptr.worldX, 24, W - 24)
-      this.player.setVelocityX(Phaser.Math.Clamp((targetX - this.player.x) * 9, -420, 420))
-    } else if (left) this.player.setVelocityX(this.player.body.velocity.x - delta * 2)
-    else if (right) this.player.setVelocityX(this.player.body.velocity.x + delta * 2)
-    else this.player.setVelocityX(0)
-    this.player.x = Phaser.Math.Clamp(this.player.x, 24, W - 24)
-
-    /* 射击 */
-    this.canFire -= delta
-    if ((this.cursors.space.isDown || this.input.activePointer.isDown) && this.canFire <= 0) {
-      this.canFire = 190
-      const b = this.bullets.get(this.player.x, this.player.y - 18, 'bullet') as Phaser.Physics.Arcade.Image
-      if (b) { b.setActive(true).setVisible(true).setVelocityY(-560) }
-    }
-    this.bullets.children.each((s) => {
-      const b = s as Phaser.Physics.Arcade.Image
-      if (b.active && b.y < -20) b.destroy()
-      return true
-    })
-    this.ebullets.children.each((s) => {
-      const b = s as Phaser.Physics.Arcade.Image
-      if (b.active && b.y > H + 20) b.destroy()
-      return true
-    })
-
-    /* 敌机编队：整体横移 + 触边反弹下压 + 开火 */
-    let minX = W, maxX = 0
-    const actives: Phaser.Physics.Arcade.Image[] = []
-    this.enemies.children.each((s) => {
-      const e = s as Phaser.Physics.Arcade.Image
-      if (e.active) { actives.push(e); minX = Math.min(minX, e.x); maxX = Math.max(maxX, e.x) }
-      return true
-    })
-    if (actives.length) {
-      if (maxX > W - 30 && this.enemyDir > 0) this.enemyDir = -1
-      if (minX < 30 && this.enemyDir < 0) this.enemyDir = 1
-      for (const e of actives) e.x += this.enemyDir * this.enemySpeed * delta / 1000
-      this.nextFire -= delta
-      if (this.nextFire <= 0) {
-        this.nextFire = this.fireCd
-        const shooter = actives[Phaser.Math.Between(0, actives.length - 1)]
-        const b = this.ebullets.get(shooter.x, shooter.y + 20, 'ebullet') as Phaser.Physics.Arcade.Image
-        if (b) {
-          b.setActive(true).setVisible(true)
-          this.physics.moveTo(b, this.player.x, this.player.y + 300, 260)
-        }
-      }
-      /* 俯冲机：随机挑一个直扑玩家 */
-      this.nextDive -= delta
-      if (this.nextDive <= 0 && actives.length > 4) {
-        this.nextDive = 3200 - Math.min(this.wave * 200, 2000)
-        const diver = actives[Phaser.Math.Between(0, actives.length - 1)]
-        diver.setTexture('diver')
-        this.physics.moveTo(diver, this.player.x, this.player.y, 150 + this.wave * 12)
-        this.tweens.add({ targets: diver, angle: 180, duration: 400 })
-        this.time.delayedCall(2600, () => {
-          if (diver.active && diver.y < H) { diver.y = 60; diver.x = Phaser.Math.Between(40, W - 40); diver.setAngle(0) }
-        })
-      }
-      /* 敌机贴底即判负一条命 */
-      for (const e of actives) if (e.y > H - 70) { e.destroy(); this.hitPlayer() }
-    }
-  }
+const DEFAULT_HUD: HudData = {
+  mode: 'endless', difficulty: 'normal', score: 0, wave: 1, level: 1,
+  lives: 3, coins: 0, time: 0, ship: '猎隼', kills: 0,
 }
 
 export default function Shooter() {
   const hostRef = useRef<HTMLDivElement>(null)
-  const [finalScore, setFinalScore] = useState<{ score: number; wave: number } | null>(null)
+  const gameRef = useRef<Phaser.Game | null>(null)
+  const [hud, setHud] = useState<HudData>(DEFAULT_HUD)
+  const [mode, setMode] = useState<GameMode>('endless')
+  const [difficulty, setDifficulty] = useState<DifficultyKey>('normal')
+  const [save, setSave] = useState<SaveData>(() => loadSave())
+  const [shopOpen, setShopOpen] = useState(false)
+  const [result, setResult] = useState<{ score: number; wave: number; coins: number; reason: string } | null>(null)
+  const [notice, setNotice] = useState('')
 
+  // Phaser 实例只创建一次；模式/难度通过 scene.restart(data) 切换
   useEffect(() => {
     document.title = '星河突击 — NICE.BLOG 2.0'
-    bridge.onGameOver = (score, wave) => setFinalScore({ score, wave })
+    bridge.onHud = (d) => setHud(d)
+    bridge.onGameOver = (r) => setResult(r)
+    bridge.onLevelClear = (lv, coins) => setNotice(`第 ${lv} 关通过！+${coins} 金币`)
+    bridge.onVictory = () => setNotice('全部关卡通关！')
     const game = new Phaser.Game({
       type: Phaser.AUTO,
-      width: W,
-      height: H,
+      width: W, height: H,
       parent: hostRef.current!,
-      backgroundColor: '#0b0e14',
+      backgroundColor: '#050810',
       physics: { default: 'arcade', arcade: { debug: false } },
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
       scene: ShooterScene,
     })
-    /* 调试/自检钩子：控制台可查渲染器与场景状态 */
+    gameRef.current = game
     ;(window as unknown as Record<string, unknown>).__shooterGame = game
-    return () => { game.destroy(true) }
+    return () => { game.destroy(true); gameRef.current = null }
   }, [])
+
+  useEffect(() => { if (notice) { const t = setTimeout(() => setNotice(''), 3200); return () => clearTimeout(t) } }, [notice])
+
+  const restart = (m: GameMode = mode, d: DifficultyKey = difficulty) => {
+    setMode(m); setDifficulty(d); setResult(null)
+    const game = gameRef.current
+    if (!game) return
+    const scene = game.scene.getScene('shooter') as ShooterScene
+    if (scene) {
+      scene.scene.restart({ mode: m, difficulty: d })
+    }
+  }
+
+  const buy = (id: string) => {
+    const ship = SHIPS.find(s => s.id === id)!
+    const cur = loadSave()
+    if (cur.owned.includes(id)) {
+      // 已拥有 → 装备
+      cur.equipped = id; writeSave(cur); setSave(cur)
+      setNotice(`已装备「${ship.name}」`)
+      restart()
+      return
+    }
+    if (cur.coins < ship.price) { setNotice(`金币不足：还差 ${ship.price - cur.coins}`); return }
+    cur.coins -= ship.price
+    cur.owned.push(id)
+    cur.equipped = id
+    writeSave(cur); setSave(cur)
+    setNotice(`购买并装备「${ship.name}」成功！`)
+    restart()
+  }
+
+  const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  const D = DIFFICULTIES.find(d => d.key === difficulty)!
+  const equipped = SHIPS.find(s => s.id === save.equipped) || SHIPS[0]
 
   return (
     <div className="shooter">
+      <div className="shooter-toolbar">
+        <div className="seg" role="group" aria-label="游戏模式">
+          <button className={mode === 'endless' ? 'on' : ''} onClick={() => restart('endless', difficulty)}>∞ 无限模式</button>
+          <button className={mode === 'campaign' ? 'on' : ''} onClick={() => restart('campaign', difficulty)}>🏁 闯关模式</button>
+        </div>
+        <div className="seg" role="group" aria-label="难度">
+          {DIFFICULTIES.map(d => (
+            <button key={d.key} className={difficulty === d.key ? 'on' : ''}
+              onClick={() => restart(mode, d.key)} title={d.desc}>{d.name}</button>
+          ))}
+        </div>
+        <div className="shooter-coins">🪙 <b>{hud.coins}</b></div>
+        <button className="btn" onClick={() => {
+          if (!shopOpen) setSave(loadSave()) // 打开时同步最新金币/皮肤（可能刚结算写入）
+          setShopOpen(v => !v)
+        }}>🔧 机库商店</button>
+        <button className="btn" onClick={() => restart()}>↻ 重开</button>
+      </div>
+
       <div ref={hostRef} className="shooter-host" />
-      {finalScore && (
-        <p className="mono muted gm-tip">上次成绩：{finalScore.score} 分 · 到达第 {finalScore.wave} 波</p>
+
+      <div className="shooter-hud mono">
+        <span>得分 <b>{String(hud.score).padStart(6, '0')}</b></span>
+        <span>{mode === 'campaign' ? `第 ${hud.level} 关` : `波次 ${hud.wave}`}</span>
+        <span>击落 <b>{hud.kills}</b></span>
+        <span>时间 <b>{fmtTime(hud.time)}</b></span>
+        <span>生命 <b className="shooter-lives">{'◆'.repeat(Math.max(0, hud.lives))}</b></span>
+        <span className="shooter-ship-tag">座驾 {hud.ship}</span>
+      </div>
+
+      {mode === 'endless' && (
+        <p className="mono muted gm-tip">无限模式：敌机随时间变大变强、弹幕越来越密。每存活 1 分钟 +{COIN.endlessPerMinute} 金币。</p>
+      )}
+      {mode === 'campaign' && (
+        <p className="mono muted gm-tip">闯关模式：每 5 波通过一关，关卡越高敌机越强。通关 +{COIN.levelClear} 金币。</p>
+      )}
+
+      {result && (
+        <div className="shooter-result">
+          <b>GAME OVER</b>
+          <span>{result.reason} · {result.score} 分 · 获得 {result.coins} 金币</span>
+          <button className="btn" onClick={() => restart()}>再来一局</button>
+        </div>
+      )}
+      {notice && <div className="shooter-notice">{notice}</div>}
+
+      {shopOpen && (
+        <div className="shop-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShopOpen(false) }}>
+          <div className="shop-panel">
+            <div className="shop-head">
+              <div>
+                <h2>机库商店</h2>
+                <p className="mono muted">金币购买战机皮肤 · 每款有独立武器与攻击特效 · 进度自动保存</p>
+              </div>
+              <div className="shop-wallet">🪙 <b>{save.coins}</b></div>
+              <button className="btn" onClick={() => setShopOpen(false)}>关闭</button>
+            </div>
+            <div className="shop-grid">
+              {SHIPS.map(s => {
+                const owned = save.owned.includes(s.id)
+                const equippedNow = save.equipped === s.id
+                const fx = s.weapon
+                return (
+                  <div key={s.id} className={'shop-card' + (equippedNow ? ' equipped' : '')}>
+                    <div className="shop-ship-art" style={{
+                      background: `radial-gradient(circle at 50% 40%, ${hex(s.glow)}33, transparent 70%)`,
+                    }}>
+                      <svg viewBox="0 0 40 32" width="72" height="58" aria-hidden="true">
+                        <polygon points={
+                          s.shape === 'baidi' ? '20,6 34,20 30,30 20,26 10,30 6,20' :
+                          s.shape === 'anjian' ? '20,4 32,22 26,30 20,24 14,30 8,22' :
+                          s.shape === 'j20' ? '20,4 28,20 34,28 22,24 18,24 6,28 12,20' :
+                          s.shape === 'phantom' ? '20,4 36,28 20,22 4,28' :
+                          s.shape === 'vanguard' ? '20,4 30,16 34,30 20,24 6,30 10,16' :
+                          s.shape === 'wing' ? '20,6 38,24 20,20 2,24' :
+                          s.shape === 'spear' ? '20,2 26,18 36,30 20,22 4,30 14,18' :
+                          '18,2 34,28 20,22 6,28'
+                        } fill={hex(s.color)} stroke={hex(s.edge)} strokeWidth="1.2" />
+                        <circle cx="20" cy="12" r="2" fill="#fff" opacity=".85" />
+                      </svg>
+                    </div>
+                    <div className="shop-card-body">
+                      <div className="shop-name">
+                        <b>{s.name}</b>
+                        {s.tag && <span className="shop-tag">{s.tag}</span>}
+                      </div>
+                      <p>{s.desc}</p>
+                      <div className="shop-stats mono">
+                        <span>武器 {fx.toUpperCase()}</span>
+                        <span>伤害 {s.damage}</span>
+                        <span>弹道 {s.bullets}</span>
+                        <span>射速 {s.fireRate}ms</span>
+                      </div>
+                      <button className={'btn shop-buy' + (owned ? ' owned' : '')}
+                        disabled={!owned && save.coins < s.price}
+                        onClick={() => buy(s.id)}>
+                        {equippedNow ? '✓ 使用中' : owned ? '装备' : `🪙 ${s.price} 购买`}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="shop-enemies mono">
+              <b>敌机图鉴</b>：
+              {ENEMIES.map(e => <span key={e.key} style={{ color: hex(e.edge) }}>
+                {e.name}({e.minLevel}关/{e.minSeconds}秒) ·
+              </span>)}
+              <span>难度倍率 {D.name} ×{D.scoreMul}</span>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
