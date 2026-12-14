@@ -66,13 +66,16 @@
     names: ['你', '电脑'],
     groups: [null, null],    // 'solid' | 'stripe'
     opened: false,          // 是否已开球定组
-    phase: 'aim',           // aim | roll | over
+    phase: 'aim',           // aim | roll | place | over
+    placing: false,         // 自由球拖放中
     winner: null,
     aiming: false,
     aim: { x: 0, y: 0 },     // 指针逻辑坐标
     power: 0,
     lastHitGroup: null,
     prevPocketed: [],        // 击球瞬间已落在袋中的球号（用于区分"本杆新进"）
+    shotOpened: false,       // 击球瞬间是否已定组（犯规判定用击球时状态，不能用结算时新组）
+    shotMyGroup: null,       // 击球瞬间击球者的球组
     msg: '',
     aiTimer: null,
   }
@@ -89,7 +92,7 @@
   function updateHUD() {
     const p = S.turn
     els.turnDot.style.background = p === 0 ? '#f0b64a' : '#5fd3c4'
-    els.turnName.textContent = S.names[p] + (S.phase === 'roll' ? ' · 击球中' : '')
+    els.turnName.textContent = S.names[p] + (S.phase === 'roll' ? ' · 击球中' : S.phase === 'place' ? ' · 放置自由球' : '')
     els.turnGroup.textContent = S.phase === 'over'
       ? (S.winner === p ? '获胜者' : '本局结束')
       : groupName(S.groups[p])
@@ -104,7 +107,7 @@
     rack()
     S.turn = 0; S.groups = [null, null]; S.opened = false
     S.phase = 'aim'; S.winner = null; S.aiming = false; S.power = 0
-    S.prevPocketed = []
+    S.prevPocketed = []; S.placing = false
     setMsg('按住并<b>向后拖拽</b>瞄准蓄力，松手击球。虚线是预测轨迹。')
     updateHUD()
   }
@@ -119,13 +122,26 @@
   // ---- 输入：弹弓式瞄准（从白球向后拉，方向相反，距离=力量） ----
   function canAim() { return S.phase === 'aim' && !(S.mode === 'pve' && S.turn === 1) }
 
+  // ---- 自由球放置（犯规后） ----
+  function canPlace() { return S.phase === 'place' && !(S.mode === 'pve' && S.turn === 1) }
+  function placeAt(ev) {
+    const pt = toLogic(ev)
+    cue.x = Math.max(L + cue.r, Math.min(RT - cue.r, pt.x))
+    cue.y = Math.max(T + cue.r, Math.min(B - cue.r, pt.y))
+  }
+  function placeOverlap() {
+    return balls.some(b => b !== cue && !b.pocketed && Math.hypot(b.x - cue.x, b.y - cue.y) < 2 * cue.r + 0.5)
+  }
+
   function onDown(ev) {
+    if (canPlace()) { ev.preventDefault(); S.placing = true; placeAt(ev); updateHUD(); return }
     if (!canAim()) return
     ev.preventDefault()
     S.aiming = true
     onMove(ev)
   }
   function onMove(ev) {
+    if (S.placing) { ev.preventDefault(); placeAt(ev); return }
     if (!S.aiming) return
     ev.preventDefault()
     const p = toLogic(ev)
@@ -136,6 +152,16 @@
     updateHUD()
   }
   function onUp(ev) {
+    if (S.placing) {
+      ev.preventDefault()
+      S.placing = false
+      if (placeOverlap()) { setMsg('这里放不下（与其他球重叠），换个位置再松手。'); return }
+      S.phase = 'aim'
+      S.power = 0
+      setMsg('自由球已放置，按住向后拖拽瞄准击球。')
+      updateHUD()
+      return
+    }
     if (!S.aiming) return
     ev.preventDefault()
     S.aiming = false
@@ -159,6 +185,8 @@
     S.phase = 'roll'
     S.lastHitGroup = null
     S.prevPocketed = balls.filter(b => b.pocketed).map(b => b.n)
+    S.shotOpened = S.opened
+    S.shotMyGroup = S.groups[S.turn]
     S.power = 0
     setMsg('球在滚动…')
     updateHUD()
@@ -283,23 +311,44 @@
     let keep = false
     let note = ''
     if (cueScratch) {
-      // 白球落袋：犯规，放回开球点
-      cue.pocketed = false; cue.x = BREAK_X; cue.y = BREAK_Y; cue.vx = cue.vy = 0
+      // 白球落袋：犯规，对手获得自由球（可拖动放置白球）
+      cue.pocketed = false; cue.vx = cue.vy = 0
       S.turn = opp
-      note = `<b>${S.names[p]}</b> 白球落袋犯规，${S.names[opp]} 自由球。`
-    } else {
-      const myGroup = S.groups[p]
-      if (!S.opened) {
-        keep = made.length > 0
-      } else if (myGroup) {
-        const mine = madeGroups.has(myGroup)
-        keep = mine
-        note = mine ? `打进自己的球，继续击球。` : (made.length ? `打进对方的球，换人。` : `空杆，换人。`)
-      } else {
-        keep = false
-      }
-      if (!keep) { S.turn = opp; if (!note) note = `空杆，轮到 <b>${S.names[opp]}</b>。` }
+      S.phase = 'place'
+      setMsg(`<b>${S.names[p]}</b> 白球落袋犯规，${S.names[opp]} 获得自由球：拖动或点击放置白球，松手确认。`)
+      updateHUD(); maybeAI(); return
     }
+
+    // 犯规判定（用击球瞬间的组状态快照，避免"未定组进球定组后反判首触犯规"的矛盾）：
+    // 没击中任何球 / 首触对方球组 / 未定组期首触 8 号 → 对手自由球
+    let foulNote = ''
+    if (S.lastHitGroup === null) {
+      foulNote = '白球未击中任何球'
+    } else if (!S.shotOpened && S.lastHitGroup === 'eight') {
+      foulNote = '未定组期首触 8 号'
+    } else if (S.shotOpened && S.shotMyGroup) {
+      const legal = S.lastHitGroup === S.shotMyGroup || (clearedFor(p) && S.lastHitGroup === 'eight')
+      if (!legal) foulNote = '首触对方球组'
+    }
+    if (foulNote) {
+      S.turn = opp
+      S.phase = 'place'
+      cue.vx = cue.vy = 0
+      setMsg(`<b>${S.names[p]}</b> 犯规（${foulNote}），${S.names[opp]} 获得自由球：拖动或点击放置白球，松手确认。`)
+      updateHUD(); maybeAI(); return
+    }
+
+    // 合法击球：进球才续杆
+    if (!S.opened) {
+      keep = made.length > 0
+    } else if (S.groups[p]) {
+      const mine = madeGroups.has(S.groups[p])
+      keep = mine
+      note = mine ? `打进自己的球，继续击球。` : (made.length ? `打进对方的球，换人。` : `没打进，换人。`)
+    } else {
+      keep = false
+    }
+    if (!keep) { S.turn = opp; if (!note) note = `没打进，轮到 <b>${S.names[opp]}</b>。` }
 
     S.phase = 'aim'
     setMsg(note || (keep ? `好球，<b>${S.names[p]}</b> 继续。` : ''))
@@ -323,10 +372,38 @@
 
   function maybeAI() {
     clearTimeout(S.aiTimer)
-    if (S.mode !== 'pve' || S.turn !== 1 || S.phase !== 'aim') return
+    if (S.mode !== 'pve' || S.turn !== 1 || (S.phase !== 'aim' && S.phase !== 'place')) return
     const LV = AI_LEVELS[S.level]
     const wait = LV.delay[0] + Math.random() * (LV.delay[1] - LV.delay[0])
-    S.aiTimer = setTimeout(aiMove, wait)
+    S.aiTimer = setTimeout(S.phase === 'place' ? aiPlace : aiMove, wait)
+  }
+
+  // AI 放置自由球：围绕目标球后方找一条通路的空位
+  function aiPlace() {
+    if (S.phase !== 'place' || S.turn !== 1) return
+    const okSpot = (x, y) => {
+      const cx = Math.max(L + R, Math.min(RT - R, x)), cy = Math.max(T + R, Math.min(B - R, y))
+      if (balls.some(b => b !== cue && !b.pocketed && Math.hypot(b.x - cx, b.y - cy) < 2 * R + 1)) return null
+      return { x: cx, y: cy }
+    }
+    const myGroup = S.groups[1]
+    const targets = balls.filter(b => !b.pocketed && b.n !== 0 &&
+      (S.opened ? (myGroup ? b.group === myGroup || (clearedFor(1) && b.n === 8) : true) : b.n !== 8))
+    let spot = null
+    for (const t of targets) {
+      if (spot) break
+      const dx = W / 2 - t.x, dy = H / 2 - t.y, d = Math.hypot(dx, dy) || 1
+      for (const dist of [80, 120, 60, 160]) {
+        const s = okSpot(t.x + dx / d * dist, t.y + dy / d * dist)
+        if (s && pathClear(s, t, cue)) { spot = s; break }
+      }
+    }
+    if (!spot) spot = okSpot(BREAK_X, BREAK_Y) || okSpot(W / 2, H / 2) || { x: BREAK_X, y: BREAK_Y }
+    cue.x = spot.x; cue.y = spot.y; cue.vx = cue.vy = 0
+    S.phase = 'aim'
+    setMsg('电脑已放置自由球，正在瞄准…')
+    updateHUD()
+    aiMove()
   }
 
   function pathClear(a, b, ignore) {
@@ -349,7 +426,7 @@
     const LV = AI_LEVELS[S.level]
     const myGroup = S.groups[1]
     let targets = balls.filter(b => !b.pocketed && b.n !== 0 &&
-      (S.opened ? (myGroup ? b.group === myGroup || (clearedFor(1) && b.n === 8) : true) : true))
+      (S.opened ? (myGroup ? b.group === myGroup || (clearedFor(1) && b.n === 8) : true) : b.n !== 8))
     if (!targets.length) targets = balls.filter(b => !b.pocketed && b.n === 8)
 
     // 枚举「目标球 × 袋口」的 ghost ball 候选
@@ -549,6 +626,20 @@
     drawTable()
     for (const b of balls) drawBall(b)
     drawAim()
+    // 自由球放置提示
+    if (S.phase === 'place') {
+      ctx.save()
+      ctx.setLineDash([6, 5]); ctx.lineWidth = 2.5
+      ctx.beginPath(); ctx.arc(cue.x, cue.y, cue.r + 9, 0, Math.PI * 2)
+      ctx.strokeStyle = placeOverlap() ? 'rgba(210,59,46,.95)' : 'rgba(240,182,74,.9)'
+      ctx.stroke(); ctx.setLineDash([])
+      if (!(S.mode === 'pve' && S.turn === 1)) {
+        ctx.fillStyle = 'rgba(244,236,220,.85)'; ctx.font = '13px system-ui, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText('拖动放置白球，松手确认', cue.x, cue.y - cue.r - 16)
+      }
+      ctx.restore()
+    }
     if (S.phase === 'over') {
       ctx.fillStyle = 'rgba(6,10,8,.7)'; ctx.fillRect(0, 0, W, H)
       ctx.fillStyle = '#f0b64a'; ctx.font = 'bold 46px system-ui, sans-serif'
@@ -573,7 +664,7 @@
     ;[...els.mode.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b === btn))
     els.diff.style.display = S.mode === 'pve' ? '' : 'none'
     els.legend.innerHTML = S.mode === 'pve'
-      ? '<b>玩法</b>：全色 1–7 / 花色 9–15，先清空自己一组再打进 <b>8 号黑球</b>获胜。进球续杆，空杆换人；白球落袋判犯规，对手自由球。'
+      ? '<b>玩法</b>：全色 1–7 / 花色 9–15，先清空自己一组再打进 <b>8 号黑球</b>获胜。进球续杆，没打进换人；未击中任何球、首触对方球组、白球落袋均判犯规，对手获得可自由放置的白球。'
       : '<b>双人玩法</b>：两人轮流击球，规则同上。把手机/鼠标交给对方即可。'
     resetGame()
   })
@@ -582,9 +673,8 @@
     window.alert('【冲线台球 · 简易 8 球规则】\n\n' +
       '1. 按住球桌向后拖拽：方向为击球方向，拖得越远力量越大，松手击球。虚线为预测轨迹（含库边反弹，最多预览两次反弹）。\n' +
       '2. 开球后第一个进的球决定双方球组（全色 1–7 / 花色 9–15）。\n' +
-      '3. 打进自己的球可继续；空杆或打进对方的球则换人。\n' +
-      '4. 白球落袋为犯规，对手从开球点打自由球。\n' +
-      '5. 先清空自己一组，再打进 8 号黑球即获胜；提前打进 8 号或打 8 号时白球落袋则判负。\n\n' +
+      '3. 打进自己的球可继续；没打进换人。白球未击中任何球、首触对方球组、白球落袋均为犯规，对手获得自由球（拖动放置白球到任意合法位置）。\n' +
+      '4. 先清空自己一组，再打进 8 号黑球即获胜；提前打进 8 号或打 8 号时白球落袋则判负。\n\n' +
       '【电脑难度】新手/初级：瞄不准、常失误；中级/高级：正常水准；大师/地狱：角度力量都极准，慎入。')
   })
 

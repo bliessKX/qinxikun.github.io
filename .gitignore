@@ -5,3 +5,4 @@ app/dist/
 app/.vite/
 app/.env.local
 worker/.wrangler/
+.playwright-cli/
