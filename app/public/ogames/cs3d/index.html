@@ -7084,5 +7084,445 @@ errors ${window.__errors.length}${window.__errors.length?`
 })();
 </script>
 
+
+<script>
+/* =====================================================================
+   独立操控层（saltline-ctl）
+   为什么不复用内核自带的虚拟摇杆：
+   内核摇杆绑定在 canvas 的 touchstart 上，且摇杆状态会被 window blur /
+   setGameplay(false) 里的 v() 直接清成 -1；iOS Safari 在 iframe 内这条链路
+   经常拿不到 canvas 的 touchstart，表现就是「摇杆画出来了但人不动」。
+   本层不碰内核任何监听器，自己收 pointer 事件，然后每帧在 input.update()
+   之后覆写 move / look / fire / ads / sprint / crouch，并包一层
+   pressed / down —— 与内核实现完全解耦。
+
+   四种模式：
+     auto  触屏 → 滑轮摇杆；键鼠 → PC（检测到触摸后自动切摇杆）
+     pc    键鼠，不显示任何虚拟按键
+     dpad  屏幕方向键移动 + 右侧滑动转向
+     stick 左手滑轮摇杆移动 + 右侧滑动转向
+   ===================================================================== */
+(() => {
+  'use strict';
+
+  var STORE = 'saltline.ctl.v1';
+  var LOOK_K = 0.0052;      // 与内核触屏转向系数一致
+  var TURN_RATE = 2.1;      // 内核方向键转向 rad/s
+  var STICK_R = 62;         // 摇杆最大半径 px
+
+  var coarse = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0;
+
+  var S = {
+    pref: 'auto',
+    mode: 'pc',
+    autoTouch: false,
+    stickOn: false, stickX: 0, stickY: 0,
+    keys: { up: false, down: false, left: false, right: false },
+    fire: false, ads: false, crouch: false, sprintLock: false,
+    turn: 0,
+    ldx: 0, ldy: 0,
+    pressed: {}, down: {},
+    moveId: null, lookId: null, fireId: null,
+    ox: 0, oy: 0, lx: 0, ly: 0, fx: 0, fy: 0
+  };
+
+  /* ---------------- 模式读写 ---------------- */
+  try {
+    var sv = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (sv && (sv.mode === 'auto' || sv.mode === 'pc' || sv.mode === 'dpad' || sv.mode === 'stick')) S.pref = sv.mode;
+  } catch (e) { /* 存储不可用就用默认 */ }
+
+  function resolve() {
+    if (S.pref !== 'auto') return S.pref;
+    return (coarse || S.autoTouch) ? 'stick' : 'pc';
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify({ mode: S.pref })); } catch (e) { } }
+
+  var MODES = [
+    { id: 'auto', name: '自动匹配', desc: '触屏用滑轮摇杆，键鼠用 PC' },
+    { id: 'pc', name: 'PC 键鼠', desc: 'WASD 移动 + 鼠标转向，不显示虚拟按键' },
+    { id: 'dpad', name: '方向键', desc: '屏幕方向键移动，右侧滑动转向' },
+    { id: 'stick', name: '滑轮摇杆', desc: '左手摇杆移动，右侧滑动转向' }
+  ];
+
+  /* ---------------- 样式 ---------------- */
+  var css = ''
+    + '#qx-ctl{position:absolute;inset:0;z-index:60;pointer-events:none;'
+    + 'font:600 12px/1 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;'
+    + 'color:#e8e4da;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}'
+    + '#qx-ctl *{box-sizing:border-box}'
+    /* 触屏模式下屏蔽内核自带控件，避免两套叠加 */
+    + 'html.qx-native-off .touch{display:none !important}'
+    + '#qx-ctl .qx-pill{z-index:3;position:absolute;left:calc(10px + env(safe-area-inset-left,0px));'
+    + 'top:calc(10px + env(safe-area-inset-top,0px));pointer-events:auto;touch-action:manipulation;'
+    + 'cursor:pointer;padding:8px 13px;border-radius:999px;border:1px solid rgba(232,228,218,.42);'
+    + 'background:rgba(8,12,18,.66);color:#e8e4da;letter-spacing:.06em;font:inherit}'
+    + '#qx-ctl .qx-pill:active{background:rgba(255,179,71,.32)}'
+    + '#qx-ctl .qx-panel{z-index:3;position:absolute;left:calc(10px + env(safe-area-inset-left,0px));'
+    + 'top:calc(48px + env(safe-area-inset-top,0px));pointer-events:auto;display:none;'
+    + 'width:min(310px,82vw);padding:12px;border-radius:12px;'
+    + 'background:rgba(8,12,18,.94);border:1px solid rgba(232,228,218,.3);'
+    + 'box-shadow:0 8px 28px rgba(0,0,0,.45)}'
+    + '#qx-ctl .qx-panel.on{display:block}'
+    + '#qx-ctl .qx-opt{display:block;width:100%;text-align:left;margin:0 0 6px;padding:9px 11px;'
+    + 'cursor:pointer;border-radius:8px;border:1px solid rgba(232,228,218,.22);'
+    + 'background:rgba(232,228,218,.06);color:inherit;font:inherit}'
+    + '#qx-ctl .qx-opt:last-child{margin-bottom:0}'
+    + '#qx-ctl .qx-opt b{display:block;font-size:13px;letter-spacing:.06em}'
+    + '#qx-ctl .qx-opt span{display:block;margin-top:4px;font-size:11px;font-weight:400;'
+    + 'color:rgba(232,228,218,.66);line-height:1.5}'
+    + '#qx-ctl .qx-opt.on{border-color:#ffb347;background:rgba(255,179,71,.18);color:#ffb347}'
+    + '#qx-ctl .qx-layer{position:absolute;inset:0;display:none}'
+    + '#qx-ctl.playing .qx-layer{display:block}'
+    /* 触屏模式下的全屏护盾：吃掉落在 canvas 上的触摸，防止内核摇杆被触发 */
+    + '#qx-ctl .qx-shield{position:absolute;inset:0;pointer-events:auto;touch-action:none}'
+    + '#qx-ctl .qx-zone{position:absolute;pointer-events:auto;touch-action:none}'
+    + '#qx-ctl .qx-move{left:0;bottom:0;width:46%;height:70%}'
+    + '#qx-ctl .qx-look{right:0;top:0;width:54%;height:100%}'
+    + '#qx-ctl .qx-stick{position:absolute;left:0;top:0;width:0;height:0;opacity:0;'
+    + 'transition:opacity .12s;pointer-events:none}'
+    + '#qx-ctl .qx-stick.on{opacity:1}'
+    + '#qx-ctl .qx-ring{position:absolute;left:-62px;top:-62px;width:124px;height:124px;'
+    + 'border-radius:50%;border:1.5px solid rgba(232,228,218,.5);background:rgba(11,13,15,.22)}'
+    + '#qx-ctl .qx-nub{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;'
+    + 'background:rgba(232,228,218,.34);border:1.5px solid rgba(232,228,218,.78)}'
+    + '#qx-ctl .qx-hint{position:absolute;left:calc(26px + env(safe-area-inset-left,0px));'
+    + 'bottom:calc(84px + env(safe-area-inset-bottom,0px));width:124px;height:124px;border-radius:50%;'
+    + 'border:1.5px dashed rgba(232,228,218,.3);display:flex;align-items:center;justify-content:center;'
+    + 'color:rgba(232,228,218,.5);pointer-events:none;letter-spacing:.08em}'
+    + '#qx-ctl.m-dpad .qx-hint{display:none}'
+    + '#qx-ctl.m-dpad .qx-stick{display:none}'
+    + '#qx-ctl .qx-dpad{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));'
+    + 'bottom:calc(18px + env(safe-area-inset-bottom,0px));width:168px;height:168px;'
+    + 'display:none;pointer-events:none}'
+    + '#qx-ctl.m-dpad .qx-dpad{display:block}'
+    + '#qx-ctl .qx-key{position:absolute;width:56px;height:56px;border-radius:12px;'
+    + 'pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;'
+    + 'font-size:20px;border:1.5px solid rgba(232,228,218,.5);background:rgba(11,13,15,.45);'
+    + 'color:#e8e4da;padding:0;margin:0;-webkit-appearance:none;appearance:none}'
+    + '#qx-ctl .qx-key.on{background:rgba(255,179,71,.34);border-color:#ffb347;color:#ffb347}'
+    + '#qx-ctl .qx-key.up{left:56px;top:0}'
+    + '#qx-ctl .qx-key.down{left:56px;top:112px}'
+    + '#qx-ctl .qx-key.left{left:0;top:56px}'
+    + '#qx-ctl .qx-key.right{left:112px;top:56px}'
+    + '#qx-ctl .qx-btn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;'
+    + 'display:flex;align-items:center;justify-content:center;letter-spacing:.1em;padding:0;margin:0;'
+    + 'border:1.5px solid rgba(232,228,218,.55);background:rgba(11,13,15,.45);color:#e8e4da;'
+    + '-webkit-appearance:none;appearance:none;font:inherit}'
+    + '#qx-ctl .qx-btn.on{background:rgba(255,179,71,.34);border-color:#ffb347;color:#ffb347}'
+    + '#qx-ctl .qx-fire{width:88px;height:88px;right:calc(24px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(84px + env(safe-area-inset-bottom,0px));font-size:14px}'
+    + '#qx-ctl .qx-ads{width:60px;height:60px;right:calc(124px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(40px + env(safe-area-inset-bottom,0px))}'
+    + '#qx-ctl .qx-jump{width:60px;height:60px;right:calc(24px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(186px + env(safe-area-inset-bottom,0px))}'
+    + '#qx-ctl .qx-reload{width:54px;height:54px;right:calc(112px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(132px + env(safe-area-inset-bottom,0px))}'
+    + '#qx-ctl .qx-use{width:66px;height:66px;right:calc(190px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(96px + env(safe-area-inset-bottom,0px));border-color:#ffb347;color:#ffb347}'
+    + '#qx-ctl .qx-turnr{width:54px;height:54px;right:calc(196px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(30px + env(safe-area-inset-bottom,0px));font-size:18px}'
+    + '#qx-ctl .qx-turnl{width:54px;height:54px;right:calc(262px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(30px + env(safe-area-inset-bottom,0px));font-size:18px}'
+    + '#qx-ctl .qx-sprint{width:54px;height:54px;right:calc(262px + env(safe-area-inset-right,0px));'
+    + 'bottom:calc(96px + env(safe-area-inset-bottom,0px));display:none}'
+    + '#qx-ctl.m-dpad .qx-sprint{display:flex}'
+    + '#qx-ctl .qx-pause{width:44px;height:44px;border-radius:10px;'
+    + 'right:calc(14px + env(safe-area-inset-right,0px));top:calc(12px + env(safe-area-inset-top,0px))}';
+  var st = document.createElement('style');
+  st.textContent = css;
+  document.head.appendChild(st);
+
+  /* ---------------- DOM ---------------- */
+  var root = document.createElement('div');
+  root.id = 'qx-ctl';
+  root.innerHTML =
+    '<button type="button" class="qx-pill" id="qx-pill">操控</button>' +
+    '<div class="qx-panel" id="qx-panel"></div>' +
+    '<div class="qx-layer">' +
+      '<div class="qx-shield" id="qx-shield"></div>' +
+      '<div class="qx-zone qx-look" id="qx-look"></div>' +
+      '<div class="qx-zone qx-move" id="qx-move">' +
+        '<div class="qx-hint">摇杆</div>' +
+        '<div class="qx-stick" id="qx-stick"><i class="qx-ring"></i><i class="qx-nub" id="qx-nub"></i></div>' +
+        '<div class="qx-dpad">' +
+          '<button type="button" class="qx-key up" data-k="up" aria-label="前进">▲</button>' +
+          '<button type="button" class="qx-key down" data-k="down" aria-label="后退">▼</button>' +
+          '<button type="button" class="qx-key left" data-k="left" aria-label="左移">◀</button>' +
+          '<button type="button" class="qx-key right" data-k="right" aria-label="右移">▶</button>' +
+        '</div>' +
+      '</div>' +
+      '<button type="button" class="qx-btn qx-fire" data-a="fire">开火</button>' +
+      '<button type="button" class="qx-btn qx-ads" data-a="ads">瞄准</button>' +
+      '<button type="button" class="qx-btn qx-jump" data-a="jump">跳跃</button>' +
+      '<button type="button" class="qx-btn qx-reload" data-a="reload">换弹</button>' +
+      '<button type="button" class="qx-btn qx-use" data-a="interact">交互</button>' +
+      '<button type="button" class="qx-btn qx-turnl" data-a="turnL" aria-label="左转">⟲</button>' +
+      '<button type="button" class="qx-btn qx-turnr" data-a="turnR" aria-label="右转">⟳</button>' +
+      '<button type="button" class="qx-btn qx-sprint" data-a="sprint">冲刺</button>' +
+      '<button type="button" class="qx-btn qx-pause" data-a="pause">暂停</button>' +
+    '</div>';
+  (document.getElementById('app') || document.body).appendChild(root);
+
+  var $ = function (s) { return root.querySelector(s); };
+  var pill = $('#qx-pill'), panel = $('#qx-panel');
+  var moveZone = $('#qx-move'), lookZone = $('#qx-look');
+  var stickEl = $('#qx-stick'), nubEl = $('#qx-nub');
+
+  /* ---------------- 模式面板 ---------------- */
+  MODES.forEach(function (m) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'qx-opt';
+    b.dataset.m = m.id;
+    b.innerHTML = '<b>' + m.name + '</b><span>' + m.desc + '</span>';
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      S.pref = m.id;
+      save();
+      applyMode();
+      panel.classList.remove('on');
+    });
+    panel.appendChild(b);
+  });
+
+  pill.addEventListener('click', function (e) {
+    e.stopPropagation();
+    panel.classList.toggle('on');
+  });
+  document.addEventListener('pointerdown', function (e) {
+    if (panel.classList.contains('on') && !panel.contains(e.target) && e.target !== pill) panel.classList.remove('on');
+  }, true);
+
+  function applyMode() {
+    S.mode = resolve();
+    var label = (MODES.filter(function (m) { return m.id === S.pref; })[0] || MODES[0]).name;
+    pill.textContent = '操控 · ' + label +
+      (S.pref === 'auto' ? '（' + (S.mode === 'pc' ? 'PC' : S.mode === 'dpad' ? '方向键' : '摇杆') + '）' : '');
+    root.classList.toggle('m-pc', S.mode === 'pc');
+    root.classList.toggle('m-dpad', S.mode === 'dpad');
+    root.classList.toggle('m-stick', S.mode === 'stick');
+    document.documentElement.classList.toggle('qx-native-off', S.mode !== 'pc');
+    Array.prototype.forEach.call(panel.querySelectorAll('.qx-opt'), function (o) {
+      o.classList.toggle('on', o.dataset.m === S.pref);
+    });
+    resetVirtual();
+    /* 触屏模式下禁止指针锁：iOS 没有该 API，硬试只会抛错并把模式打成 drag */
+    var inp = window.__G && window.__G.input;
+    if (inp) { try { inp.touch = S.mode !== 'pc'; } catch (e) { } }
+    document.documentElement.classList.toggle('is-touch', S.mode !== 'pc');
+  }
+
+  function resetVirtual() {
+    S.stickOn = false; S.stickX = S.stickY = 0;
+    S.keys.up = S.keys.down = S.keys.left = S.keys.right = false;
+    S.fire = S.ads = S.crouch = S.sprintLock = false;
+    S.turn = 0; S.ldx = S.ldy = 0;
+    S.pressed = {}; S.down = {};
+    S.moveId = S.lookId = S.fireId = null;
+    stickEl.classList.remove('on');
+    Array.prototype.forEach.call(root.querySelectorAll('.qx-key.on,.qx-btn.on'), function (n) {
+      n.classList.remove('on');
+    });
+  }
+
+  /* ---------------- 摇杆 ---------------- */
+  function stickStart(e) {
+    if (S.mode !== 'stick' || S.moveId !== null) return;
+    if (e.target.closest && e.target.closest('.qx-key')) return;
+    e.preventDefault();
+    S.moveId = e.pointerId;
+    try { moveZone.setPointerCapture(e.pointerId); } catch (err) { }
+    S.ox = e.clientX; S.oy = e.clientY;
+    S.stickOn = true; S.stickX = S.stickY = 0;
+    stickEl.style.transform = 'translate3d(' + S.ox + 'px,' + S.oy + 'px,0)';
+    nubEl.style.transform = 'translate3d(0,0,0)';
+    stickEl.classList.add('on');
+  }
+  function stickMove(e) {
+    if (e.pointerId !== S.moveId) return;
+    e.preventDefault();
+    var dx = e.clientX - S.ox, dy = e.clientY - S.oy;
+    var d = Math.hypot(dx, dy);
+    if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+    S.stickX = dx / STICK_R;
+    S.stickY = -dy / STICK_R;
+    nubEl.style.transform = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0)';
+  }
+  function stickEnd(e) {
+    if (e.pointerId !== S.moveId) return;
+    S.moveId = null; S.stickOn = false; S.stickX = S.stickY = 0;
+    stickEl.classList.remove('on');
+  }
+  moveZone.addEventListener('pointerdown', stickStart);
+  moveZone.addEventListener('pointermove', stickMove);
+  moveZone.addEventListener('pointerup', stickEnd);
+  moveZone.addEventListener('pointercancel', stickEnd);
+
+  /* ---------------- 右侧滑动转向 ---------------- */
+  lookZone.addEventListener('pointerdown', function (e) {
+    if (S.lookId !== null) return;
+    e.preventDefault();
+    S.lookId = e.pointerId;
+    try { lookZone.setPointerCapture(e.pointerId); } catch (err) { }
+    S.lx = e.clientX; S.ly = e.clientY;
+  });
+  lookZone.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== S.lookId) return;
+    e.preventDefault();
+    S.ldx += (e.clientX - S.lx) * LOOK_K;
+    S.ldy += (e.clientY - S.ly) * LOOK_K;
+    S.lx = e.clientX; S.ly = e.clientY;
+  });
+  function lookEnd(e) { if (e.pointerId === S.lookId) S.lookId = null; }
+  lookZone.addEventListener('pointerup', lookEnd);
+  lookZone.addEventListener('pointercancel', lookEnd);
+
+  /* ---------------- 方向键 ---------------- */
+  Array.prototype.forEach.call(root.querySelectorAll('.qx-key'), function (k) {
+    var name = k.dataset.k;
+    var on = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      S.keys[name] = true;
+      k.classList.add('on');
+      try { k.setPointerCapture(e.pointerId); } catch (err) { }
+    };
+    var off = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      S.keys[name] = false;
+      k.classList.remove('on');
+    };
+    k.addEventListener('pointerdown', on);
+    k.addEventListener('pointerup', off);
+    k.addEventListener('pointercancel', off);
+    k.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  });
+
+  /* ---------------- 动作键 ---------------- */
+  Array.prototype.forEach.call(root.querySelectorAll('.qx-btn'), function (b) {
+    var a = b.dataset.a;
+    b.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      try { b.setPointerCapture(e.pointerId); } catch (err) { }
+      b.classList.add('on');
+      if (a === 'fire') {
+        S.fire = true;
+        S.fireId = e.pointerId; S.fx = e.clientX; S.fy = e.clientY;
+      } else if (a === 'ads') {
+        S.ads = !S.ads;
+        b.classList.toggle('on', S.ads);
+      } else if (a === 'sprint') {
+        S.sprintLock = !S.sprintLock;
+        b.classList.toggle('on', S.sprintLock);
+      } else if (a === 'turnL') {
+        S.turn = -1;
+      } else if (a === 'turnR') {
+        S.turn = 1;
+      } else if (a === 'interact') {
+        S.down.interact = true;
+      } else {
+        S.pressed[a] = true;   // jump / reload / pause
+      }
+    });
+    var off = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (a === 'fire') { S.fire = false; S.fireId = null; }
+      else if (a === 'turnL' || a === 'turnR') { S.turn = 0; }
+      else if (a === 'interact') { S.down.interact = false; }
+      else if (a !== 'ads' && a !== 'sprint') { b.classList.remove('on'); }
+    };
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointercancel', off);
+    /* 开火键上滑动同样可以转向（单手也能边打边转） */
+    b.addEventListener('pointermove', function (e) {
+      if (a !== 'fire' || e.pointerId !== S.fireId) return;
+      e.preventDefault();
+      S.ldx += (e.clientX - S.fx) * LOOK_K;
+      S.ldy += (e.clientY - S.fy) * LOOK_K;
+      S.fx = e.clientX; S.fy = e.clientY;
+    });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  });
+
+  /* ---------------- 输入注入 ---------------- */
+  var hooked = false;
+  function playing() {
+    var g = window.__G && window.__G.game;
+    return !!(g && g.state === 'playing');
+  }
+
+  function axes() {
+    var x = 0, y = 0;
+    if (S.keys.left) x -= 1;
+    if (S.keys.right) x += 1;
+    if (S.keys.up) y += 1;
+    if (S.keys.down) y -= 1;
+    if (S.stickOn) { x += S.stickX; y += S.stickY; }
+    var m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    return [x, y];
+  }
+
+  function hook() {
+    var G = window.__G;
+    var inp = G && G.input;
+    if (!inp || hooked || typeof inp.update !== 'function') return false;
+    hooked = true;
+
+    var oUpdate = inp.update, oEnd = inp.endFrame;
+    var oPressed = inp.pressed, oDown = inp.down;
+
+    inp.update = function (dt) {
+      var r = oUpdate.call(inp, dt);
+      if (S.mode === 'pc' || !playing()) return r;
+      var a = axes();
+      inp.move.x = a[0];
+      inp.move.y = a[1];
+      /* 摇杆推到底自动冲刺；方向键模式用「冲刺」开关 */
+      inp.sprint = S.sprintLock || (S.stickOn && Math.hypot(S.stickX, S.stickY) > 0.93 && S.stickY > 0.8);
+      inp.crouch = !!S.crouch;
+      inp.fire = !!S.fire || !!inp.fire;
+      inp.ads = !!S.ads || !!inp.ads;
+      if (S.turn) S.ldx += S.turn * TURN_RATE * dt;
+      var sens = inp.sensitivity || 1;
+      inp.look.dx += S.ldx * sens;
+      inp.look.dy += S.ldy * sens;
+      S.ldx = 0; S.ldy = 0;
+      return r;
+    };
+
+    inp.pressed = function (a) { return !!S.pressed[a] || oPressed.call(inp, a); };
+    inp.down = function (a) { return !!S.down[a] || oDown.call(inp, a); };
+
+    inp.endFrame = function () {
+      S.pressed = {};   // 与内核一致：一帧内有效
+      return oEnd ? oEnd.call(inp) : undefined;
+    };
+
+    applyMode();
+    return true;
+  }
+
+  /* ---------------- 主循环：挂钩 + 状态同步 ---------------- */
+  function tick() {
+    if (!hooked) hook();
+    var on = S.mode !== 'pc' && playing();
+    if (root.classList.contains('playing') !== on) root.classList.toggle('playing', on);
+    if (!on) resetVirtual();
+    requestAnimationFrame(tick);
+  }
+
+  /* 自动模式：一旦真的发生过触摸，就认定是触屏设备，切到摇杆 */
+  window.addEventListener('touchstart', function () {
+    if (S.autoTouch) return;
+    S.autoTouch = true;
+    if (S.pref === 'auto') applyMode();
+  }, { passive: true, capture: true });
+
+  applyMode();
+  requestAnimationFrame(tick);
+})();
+</script>
+
 </body>
 </html>

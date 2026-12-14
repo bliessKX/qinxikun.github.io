@@ -341,7 +341,7 @@ function EmbedGame({ meta }: { meta: GameMeta }) {
       )}
       {meta.maps && (
         <div className="cs-fsbar">
-          <span className="mono">点击画面锁定鼠标后用 WASD 移动、鼠标转向；手机端画面下方有虚拟摇杆</span>
+          <span className="mono">PC：点击画面锁定鼠标后用 WASD 移动、鼠标转向。手机：左下摇杆移动、右侧滑动转向；点左上角「操控」可在 自动匹配 / PC 键鼠 / 方向键 / 滑轮摇杆 之间切换</span>
         </div>
       )}
       <div
