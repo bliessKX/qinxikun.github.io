@@ -26,6 +26,8 @@ const Apis = lazy(() => import('./pages/Apis'))
 const Games = lazy(() => import('./pages/Games'))
 /* 工作台按需加载：Monaco/sql.js/Mermaid/ECharts 重依赖只在访问 /workbench 时下发 */
 const Workbench = lazy(() => import('./pages/Workbench'))
+/* 网址收藏按需加载 */
+const Links = lazy(() => import('./pages/Links'))
 
 /** 入场编排：给 .rise 元素做一次 IntersectionObserver 淡入 */
 export function useRise() {
@@ -80,6 +82,11 @@ export default function App() {
         <Route path="/projects" element={<Projects />} />
         <Route path="/about" element={<About />} />
         <Route path="/guestbook" element={<Guestbook />} />
+        <Route path="/links" element={
+          <Suspense fallback={<div className="page"><div className="page-head"><p className="mono">/links · 载入网址收藏…</p></div></div>}>
+            <Links />
+          </Suspense>
+        } />
         <Route path="/stats" element={
           <Suspense fallback={<div className="page"><div className="page-head"><p className="mono">/stats · 载入看板…</p></div></div>}>
             <Stats />

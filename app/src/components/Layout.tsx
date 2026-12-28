@@ -7,6 +7,7 @@ const NAV = [
   { to: '/', label: 'home' },
   { to: '/blog', label: 'blog' },
   { to: '/tools', label: 'tools' },
+  { to: '/links', label: 'links' },
   { to: '/flights', label: 'flights' },
   { to: '/news', label: 'news' },
   { to: '/apis', label: 'apis' },
@@ -67,6 +68,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <div>NICE.BLOG 2.0 · Interactive Developer Platform</div>
         <div className="f-links">
           <Link to="/stats">访问统计</Link>
+          <Link to="/links">网址收藏</Link>
           <Link to="/flights">航班动态</Link>
           <Link to="/news">新闻检索</Link>
           <Link to="/apis">公共接口台</Link>

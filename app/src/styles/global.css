@@ -2458,3 +2458,75 @@ button { font-family: inherit; cursor: pointer; }
   .cs-fsbar { justify-content: center; text-align: center; }
   .cs-fsbar span { flex: 1 1 100%; }
 }
+
+/* ---------- /links 网址收藏聚合站 ---------- */
+.lk-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; }
+.lk-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.lk-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.lk-tab {
+  font-family: var(--mono); font-size: 12.5px; color: var(--muted);
+  padding: 7px 12px; background: transparent; border: 1px solid var(--line);
+  border-radius: 4px; transition: color .15s, border-color .15s, background .15s;
+}
+.lk-tab span { font-size: 11px; opacity: .7; margin-left: 4px; }
+.lk-tab:hover { color: var(--ink); background: var(--bg-hover); }
+.lk-tab.on { color: var(--amber); border-color: var(--amber-dim); background: rgba(240, 168, 50, .1); }
+.lk-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lk-input {
+  font-family: inherit; font-size: 13.5px; color: var(--ink);
+  background: var(--cell-bg); border: 1px solid var(--line); border-radius: 4px;
+  padding: 8px 11px; outline: none; transition: border-color .15s;
+}
+.lk-input:focus { border-color: var(--amber); }
+.lk-input::placeholder { color: var(--placeholder); }
+.lk-search { width: 218px; }
+.lk-cat-desc { font-size: 12px; font-weight: 400; color: var(--muted); }
+.lk-card { padding: 18px 20px; display: flex; flex-direction: column; }
+.lk-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lk-date { font-size: 11px; color: var(--muted); }
+.lk-title { font-size: 16px; font-weight: 600; margin-top: 10px; }
+.lk-note { font-size: 13px; color: var(--muted); margin-top: 5px; }
+.lk-url {
+  margin-top: 12px; padding: 8px 10px; font-size: 12px; color: var(--cyan);
+  background: var(--head-bg); border: 1px solid var(--line-soft); border-radius: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lk-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.lk-copy { padding: 6px 14px; font-size: 12px; }
+.lk-open { font-size: 12px; color: var(--amber); }
+.lk-admin-actions { margin-left: auto; display: flex; gap: 6px; }
+.lk-mini {
+  font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+  background: transparent; border: 1px solid var(--line); border-radius: 3px;
+  padding: 4px 9px; transition: color .15s, border-color .15s;
+}
+.lk-mini:hover { color: var(--amber); border-color: var(--amber-dim); }
+.lk-mini.danger:hover { color: var(--red); border-color: var(--red); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.lk-empty { padding: 30px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+.lk-empty p + p { margin-top: 8px; }
+.lk-foot { margin-top: 26px; font-size: 11.5px; }
+.lk-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 300;
+  font-size: 12.5px; color: #14100a; background: var(--amber-fill);
+  padding: 9px 18px; border-radius: 4px; box-shadow: 0 6px 24px rgba(0, 0, 0, .3);
+  max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lk-mask {
+  position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px;
+  background: var(--overlay-bg); backdrop-filter: blur(4px);
+}
+.lk-modal { width: min(440px, 100%); padding: 22px 24px; border-color: var(--amber-dim); }
+.lk-modal-h { font-size: 12.5px; color: var(--amber); margin-bottom: 16px; }
+.lk-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.lk-field > span { font-size: 12.5px; color: var(--muted); }
+.lk-err { font-size: 12px; color: var(--red); margin-bottom: 12px; }
+.lk-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+@media (max-width: 640px) {
+  .lk-toolbar { flex-direction: column; align-items: stretch; }
+  .lk-tools { width: 100%; }
+  .lk-search { flex: 1 1 160px; width: auto; }
+}

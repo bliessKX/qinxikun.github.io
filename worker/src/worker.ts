@@ -1,8 +1,15 @@
-/* 游戏排行榜 API —— Cloudflare Workers + D1（免费层即可承载）
+/* 站点后端 API —— Cloudflare Workers + D1（免费层即可承载）
  *
- * 接口：
+ * 游戏排行榜：
  *   GET  /api/leaderboard?gameId=snake&limit=20   按游戏取 Top N（每人取最好成绩）
  *   POST /api/scores                              提交成绩
+ *
+ * 网址收藏聚合（/links 页面）：
+ *   GET    /api/links                公开读取全部网址
+ *   POST   /api/links/login          用户名密码登录，签发 7 天 HMAC token
+ *   POST   /api/links                新增（需 Bearer token）
+ *   PUT    /api/links/:id            修改（需 Bearer token）
+ *   DELETE /api/links/:id            删除（需 Bearer token）
  *
  * 排序规则按游戏在 LOWER_BETTER 里声明：扫雷“越快越好”取最小值，其余取最大值。
  * 防刷是基础级：分数上限、格式校验、同一玩家 5 秒内只收一条。
@@ -10,6 +17,14 @@
 
 const GAME_RE = /^[a-z0-9-]{1,32}$/
 const PLAYER_RE = /^[A-Za-z0-9_-]{4,64}$/
+
+/* 网址收藏：管理员凭据与签名密钥优先读 Worker 环境变量，未配置时用默认值开箱即用 */
+const LINKS_USER = 'nice'
+const LINKS_PASS = '211945'
+const LINKS_SECRET_DEFAULT = 'nice-links-hmac-secret-v1'
+const LINKS_TOKEN_TTL = 7 * 86400000
+const LINKS_CATEGORIES = new Set(['ai', 'netease'])
+const URL_RE = /^https?:\/\/[^\s]+$/i
 
 /** 分数越小越好的游戏（如扫雷按用时秒数） */
 const LOWER_BETTER = new Set(['mines'])
@@ -43,6 +58,10 @@ interface Bindings {
   DB: D1Like
   /** 收紧跨域来源，如 https://qxkk.dpdns.org；留空则放行所有来源 */
   ALLOWED_ORIGIN?: string
+  /** 网址收藏管理员凭据与 token 签名密钥（可选，默认 nice / 211945） */
+  LINKS_USER?: string
+  LINKS_PASS?: string
+  LINKS_SECRET?: string
 }
 
 interface LbResultRow {
@@ -52,13 +71,84 @@ interface LbResultRow {
   createdAt: number
 }
 
+interface LinkRow {
+  id: number
+  category: string
+  title: string
+  url: string
+  note: string
+  createdAt: number
+  updatedAt: number
+}
+
 function corsHeaders(env: Bindings): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
   }
+}
+
+/* ---- 网址收藏：HMAC-SHA256 会话 token ---- */
+function b64url(bytes: Uint8Array): string {
+  let s = ''
+  for (const b of bytes) s += String.fromCharCode(b)
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function eqConst(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+async function signPayload(payload: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  )
+  return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload))))
+}
+
+async function issueToken(secret: string): Promise<string> {
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({ u: 'admin', exp: Date.now() + LINKS_TOKEN_TTL })))
+  return payload + '.' + await signPayload(payload, secret)
+}
+
+async function verifyToken(auth: string | null, secret: string): Promise<boolean> {
+  if (!auth || !auth.startsWith('Bearer ')) return false
+  const parts = auth.slice(7).trim().split('.')
+  if (parts.length !== 2) return false
+  if (!eqConst(parts[1], await signPayload(parts[0], secret))) return false
+  try {
+    const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))))
+    return p.u === 'admin' && Number(p.exp) > Date.now()
+  } catch {
+    return false
+  }
+}
+
+function mapLinkRow(r: Record<string, unknown>): LinkRow {
+  return {
+    id: Number(r.id),
+    category: String(r.category),
+    title: String(r.title),
+    url: String(r.url),
+    note: String(r.note || ''),
+    createdAt: Number(r.created_at),
+    updatedAt: Number(r.updated_at),
+  }
+}
+
+function parseLinkBody(body: Record<string, unknown>): { category: string; title: string; url: string; note: string } | null {
+  const category = String(body.category || '').trim()
+  const title = String(body.title || '').trim().slice(0, 80)
+  const url = String(body.url || '').trim().slice(0, 1000)
+  const note = String(body.note || '').trim().slice(0, 300)
+  if (!LINKS_CATEGORIES.has(category) || !title || !URL_RE.test(url)) return null
+  return { category, title, url, note }
 }
 
 function json(data: unknown, status: number, env: Bindings): Response {
@@ -222,6 +312,86 @@ export default {
         dwell: Number(r.dwell),
       }))
       return json({ rows }, 200, env)
+    }
+
+    /* ---- 网址收藏聚合：公开读取 ---- */
+    if (url.pathname === '/api/links' && request.method === 'GET') {
+      const { results } = await env.DB.prepare(
+        'SELECT id, category, title, url, note, created_at, updated_at FROM links ORDER BY category ASC, updated_at DESC, id DESC',
+      ).all()
+      return json({ rows: (results || []).map(mapLinkRow) }, 200, env)
+    }
+
+    /* ---- 网址收藏聚合：管理员登录签发 token ---- */
+    if (url.pathname === '/api/links/login' && request.method === 'POST') {
+      let body: Record<string, unknown>
+      try {
+        body = (await request.json()) as Record<string, unknown>
+      } catch {
+        return json({ error: 'bad json' }, 400, env)
+      }
+      const user = String(body.username || '')
+      const pass = String(body.password || '')
+      const okUser = eqConst(user, env.LINKS_USER || LINKS_USER)
+      const okPass = eqConst(pass, env.LINKS_PASS || LINKS_PASS)
+      if (!okUser || !okPass) return json({ error: 'invalid credentials' }, 401, env)
+      const token = await issueToken(env.LINKS_SECRET || LINKS_SECRET_DEFAULT)
+      return json({ ok: true, token, expiresAt: Date.now() + LINKS_TOKEN_TTL }, 200, env)
+    }
+
+    /* ---- 网址收藏聚合：新增 ---- */
+    if (url.pathname === '/api/links' && request.method === 'POST') {
+      if (!await verifyToken(request.headers.get('Authorization'), env.LINKS_SECRET || LINKS_SECRET_DEFAULT)) {
+        return json({ error: 'unauthorized' }, 401, env)
+      }
+      let body: Record<string, unknown>
+      try {
+        body = (await request.json()) as Record<string, unknown>
+      } catch {
+        return json({ error: 'bad json' }, 400, env)
+      }
+      const link = parseLinkBody(body)
+      if (!link) return json({ error: 'bad payload' }, 400, env)
+      const now = Date.now()
+      await env.DB.prepare(
+        'INSERT INTO links (category, title, url, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+        .bind(link.category, link.title, link.url, link.note, now, now)
+        .run()
+      return json({ ok: true }, 200, env)
+    }
+
+    /* ---- 网址收藏聚合：修改 / 删除 ---- */
+    const linkMatch = url.pathname.match(/^\/api\/links\/(\d+)$/)
+    if (linkMatch) {
+      if (!await verifyToken(request.headers.get('Authorization'), env.LINKS_SECRET || LINKS_SECRET_DEFAULT)) {
+        return json({ error: 'unauthorized' }, 401, env)
+      }
+      const id = Number(linkMatch[1])
+      const exists = await env.DB.prepare('SELECT id FROM links WHERE id = ?').bind(id).first()
+      if (!exists) return json({ error: 'not found' }, 404, env)
+
+      if (request.method === 'PUT') {
+        let body: Record<string, unknown>
+        try {
+          body = (await request.json()) as Record<string, unknown>
+        } catch {
+          return json({ error: 'bad json' }, 400, env)
+        }
+        const link = parseLinkBody(body)
+        if (!link) return json({ error: 'bad payload' }, 400, env)
+        await env.DB.prepare(
+          'UPDATE links SET category = ?, title = ?, url = ?, note = ?, updated_at = ? WHERE id = ?',
+        )
+          .bind(link.category, link.title, link.url, link.note, Date.now(), id)
+          .run()
+        return json({ ok: true }, 200, env)
+      }
+
+      if (request.method === 'DELETE') {
+        await env.DB.prepare('DELETE FROM links WHERE id = ?').bind(id).run()
+        return json({ ok: true }, 200, env)
+      }
     }
 
     return json({ error: 'not found' }, 404, env)

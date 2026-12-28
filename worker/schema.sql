@@ -27,3 +27,16 @@ CREATE TABLE IF NOT EXISTS visits (
 CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits (ts);
 CREATE INDEX IF NOT EXISTS idx_visits_path ON visits (path);
 CREATE INDEX IF NOT EXISTS idx_visits_session ON visits (session);
+
+-- 网址收藏聚合站：公开可读，增删改由 /api/links/login 签发的 HMAC token 保护
+CREATE TABLE IF NOT EXISTS links (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  category   TEXT    NOT NULL,
+  title      TEXT    NOT NULL,
+  url        TEXT    NOT NULL,
+  note       TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_links_category ON links (category, updated_at DESC);
