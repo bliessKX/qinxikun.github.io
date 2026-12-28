@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRise } from '../App'
 import {
-  CATEGORIES,
+  DEFAULT_CATEGORIES,
   type LinkCategory,
+  type LinkCategoryItem,
   type LinkInput,
   type LinkItem,
   type LinksSource,
+  addCategory,
   addLink,
   copyText,
   deleteLink,
   isLoggedIn,
+  loadCategories,
   loadLinks,
   login,
   logout,
@@ -19,6 +22,7 @@ import {
 type Tab = 'all' | LinkCategory
 
 const EMPTY_FORM: LinkInput = { category: 'ai', title: '', url: '', note: '' }
+const NEW_CAT = '__new__'
 
 function fmtDate(ts: number): string {
   const d = new Date(ts)
@@ -29,6 +33,7 @@ function fmtDate(ts: number): string {
 export default function Links() {
   useRise()
   const [rows, setRows] = useState<LinkItem[]>([])
+  const [categories, setCategories] = useState<LinkCategoryItem[]>(DEFAULT_CATEGORIES)
   const [source, setSource] = useState<LinksSource>('offline')
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<Tab>('all')
@@ -48,12 +53,17 @@ export default function Links() {
   const [form, setForm] = useState<LinkInput>(EMPTY_FORM)
   const [formErr, setFormErr] = useState('')
   const [formBusy, setFormBusy] = useState(false)
+  const [newCatOpen, setNewCatOpen] = useState(false)
+  const [newCatName, setNewCatName] = useState('')
+  const [newCatErr, setNewCatErr] = useState('')
+  const [newCatBusy, setNewCatBusy] = useState(false)
 
   useEffect(() => {
     document.title = '网址收藏 — NICE.BLOG 2.0'
     setAdmin(isLoggedIn())
-    loadLinks().then((res) => {
+    Promise.all([loadLinks(), loadCategories()]).then(([res, cats]) => {
       setRows(res.rows)
+      setCategories(cats)
       setSource(res.source)
       if (res.source === 'offline') { logout(); setAdmin(false) }
     }).finally(() => setLoading(false))
@@ -73,11 +83,11 @@ export default function Links() {
     )
   }, [rows, tab, query])
 
-  const counts = useMemo(() => ({
-    all: rows.length,
-    ai: rows.filter((r) => r.category === 'ai').length,
-    netease: rows.filter((r) => r.category === 'netease').length,
-  }), [rows])
+  const counts = useMemo(() => {
+    const map: Record<string, number> = { all: rows.length }
+    for (const r of rows) map[r.category] = (map[r.category] || 0) + 1
+    return map
+  }, [rows])
 
   async function handleCopy(row: LinkItem) {
     const ok = await copyText(row.url)
@@ -106,8 +116,11 @@ export default function Links() {
 
   function openAdd() {
     setEditing(null)
-    setForm({ ...EMPTY_FORM, category: tab === 'all' ? 'ai' : tab })
+    setForm({ ...EMPTY_FORM, category: tab === 'all' ? (categories[0]?.id || 'ai') : tab })
     setFormErr('')
+    setNewCatOpen(false)
+    setNewCatName('')
+    setNewCatErr('')
     setFormOpen(true)
   }
 
@@ -115,7 +128,27 @@ export default function Links() {
     setEditing(row)
     setForm({ category: row.category, title: row.title, url: row.url, note: row.note })
     setFormErr('')
+    setNewCatOpen(false)
+    setNewCatName('')
+    setNewCatErr('')
     setFormOpen(true)
+  }
+
+  async function handleCreateCategory() {
+    setNewCatErr('')
+    setNewCatBusy(true)
+    try {
+      const next = await addCategory(newCatName)
+      setCategories(next)
+      setForm((cur) => ({ ...cur, category: newCatName.trim() }))
+      setNewCatOpen(false)
+      setNewCatName('')
+      setToast('已新建分类：' + newCatName.trim())
+    } catch (err) {
+      setNewCatErr(err instanceof Error ? err.message : '新建分类失败')
+    } finally {
+      setNewCatBusy(false)
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -172,9 +205,9 @@ export default function Links() {
           <button className={'lk-tab' + (tab === 'all' ? ' on' : '')} onClick={() => setTab('all')}>
             全部 <span className="mono">{counts.all}</span>
           </button>
-          {CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <button key={c.id} className={'lk-tab' + (tab === c.id ? ' on' : '')} onClick={() => setTab(c.id)}>
-              {c.label} <span className="mono">{counts[c.id]}</span>
+              {c.label} <span className="mono">{counts[c.id] || 0}</span>
             </button>
           ))}
         </div>
@@ -211,7 +244,7 @@ export default function Links() {
           <p className="muted">{query ? '没有匹配的网址，换个关键词试试。' : '该分类暂无网址，管理员登录后可添加。'}</p>
         </div>
       ) : (
-        CATEGORIES.filter((c) => tab === 'all' || tab === c.id).map((c) => {
+        categories.filter((c) => tab === 'all' || tab === c.id).map((c) => {
           const list = filtered.filter((r) => r.category === c.id)
           if (!list.length) return null
           return (
@@ -283,10 +316,45 @@ export default function Links() {
             <form onSubmit={handleSubmit}>
               <label className="lk-field">
                 <span>分类</span>
-                <select className="lk-input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as LinkCategory })}>
-                  {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                <select
+                  className="lk-input"
+                  value={form.category}
+                  onChange={(e) => {
+                    if (e.target.value === NEW_CAT) {
+                      setNewCatOpen(true)
+                      setNewCatErr('')
+                    } else {
+                      setForm({ ...form, category: e.target.value })
+                    }
+                  }}
+                >
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  <option value={NEW_CAT}>+ 新建分类…</option>
                 </select>
               </label>
+              {newCatOpen && (
+                <div className="lk-newcat">
+                  <div className="lk-newcat-row">
+                    <input
+                      className="lk-input"
+                      value={newCatName}
+                      onChange={(e) => setNewCatName(e.target.value)}
+                      maxLength={24}
+                      placeholder="输入新分类名，如：视频会员"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') { e.preventDefault(); handleCreateCategory() }
+                        if (e.key === 'Escape') { setNewCatOpen(false); setNewCatErr('') }
+                      }}
+                    />
+                    <button type="button" className="btn" disabled={newCatBusy} onClick={handleCreateCategory}>
+                      {newCatBusy ? '创建中…' : '创建并选中'}
+                    </button>
+                    <button type="button" className="btn ghost" onClick={() => { setNewCatOpen(false); setNewCatErr('') }}>取消</button>
+                  </div>
+                  {newCatErr && <p className="lk-err mono">{newCatErr}</p>}
+                </div>
+              )}
               <label className="lk-field">
                 <span>名称</span>
                 <input className="lk-input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={80} placeholder="如：某 AI 会员共享" required />

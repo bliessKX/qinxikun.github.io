@@ -6,6 +6,8 @@
  *
  * 网址收藏聚合（/links 页面）：
  *   GET    /api/links                公开读取全部网址
+ *   GET    /api/links/categories     公开读取分类列表（内置 + 自定义）
+ *   POST   /api/links/categories     新建分类（需 Bearer token）
  *   POST   /api/links/login          用户名密码登录，签发 7 天 HMAC token
  *   POST   /api/links                新增（需 Bearer token）
  *   PUT    /api/links/:id            修改（需 Bearer token）
@@ -23,7 +25,12 @@ const LINKS_USER = 'nice'
 const LINKS_PASS = '211945'
 const LINKS_SECRET_DEFAULT = 'nice-links-hmac-secret-v1'
 const LINKS_TOKEN_TTL = 7 * 86400000
-const LINKS_CATEGORIES = new Set(['ai', 'netease'])
+const BUILTIN_CATEGORIES = [
+  { id: 'ai', label: 'AI会员', desc: 'AI 工具与会员共享入口' },
+  { id: 'netease', label: '网易云会员分享', desc: '网易云音乐会员与歌单分享' },
+]
+const BUILTIN_CATEGORY_IDS = new Set(BUILTIN_CATEGORIES.map((c) => c.id))
+const CATEGORY_NAME_RE = /^[\p{L}\p{N}_\- ]{1,24}$/u
 const URL_RE = /^https?:\/\/[^\s]+$/i
 
 /** 分数越小越好的游戏（如扫雷按用时秒数） */
@@ -142,12 +149,34 @@ function mapLinkRow(r: Record<string, unknown>): LinkRow {
   }
 }
 
-function parseLinkBody(body: Record<string, unknown>): { category: string; title: string; url: string; note: string } | null {
+/** 读取全部分类：内置 + link_categories 自定义 + links 中出现过的历史分类 */
+async function listCategories(db: D1Like): Promise<{ id: string; label: string; desc: string }[]> {
+  const custom = await db.prepare('SELECT name FROM link_categories ORDER BY id ASC').all()
+  const ids = new Set<string>(BUILTIN_CATEGORY_IDS)
+  const extra: { id: string; label: string; desc: string }[] = []
+  for (const row of custom.results || []) {
+    const name = String(row.name)
+    if (!ids.has(name)) { ids.add(name); extra.push({ id: name, label: name, desc: '自定义分类' }) }
+  }
+  /* 兼容旧数据：分类表里没有但 links 里已使用的分类也展示出来 */
+  const used = await db.prepare('SELECT DISTINCT category FROM links').all()
+  for (const row of used.results || []) {
+    const name = String(row.category)
+    if (!ids.has(name)) { ids.add(name); extra.push({ id: name, label: name, desc: '自定义分类' }) }
+  }
+  return [...BUILTIN_CATEGORIES, ...extra]
+}
+
+async function parseLinkBody(body: Record<string, unknown>, db: D1Like): Promise<{ category: string; title: string; url: string; note: string } | null> {
   const category = String(body.category || '').trim()
   const title = String(body.title || '').trim().slice(0, 80)
   const url = String(body.url || '').trim().slice(0, 1000)
   const note = String(body.note || '').trim().slice(0, 300)
-  if (!LINKS_CATEGORIES.has(category) || !title || !URL_RE.test(url)) return null
+  if (!title || !URL_RE.test(url) || !category) return null
+  if (!BUILTIN_CATEGORY_IDS.has(category)) {
+    const hit = await db.prepare('SELECT 1 FROM link_categories WHERE name = ?').bind(category).first()
+    if (!hit) return null
+  }
   return { category, title, url, note }
 }
 
@@ -322,6 +351,35 @@ export default {
       return json({ rows: (results || []).map(mapLinkRow) }, 200, env)
     }
 
+    /* ---- 网址收藏聚合：分类列表（公开） / 新建分类（需鉴权） ---- */
+    if (url.pathname === '/api/links/categories') {
+      if (request.method === 'GET') {
+        return json({ rows: await listCategories(env.DB) }, 200, env)
+      }
+      if (request.method === 'POST') {
+        if (!await verifyToken(request.headers.get('Authorization'), env.LINKS_SECRET || LINKS_SECRET_DEFAULT)) {
+          return json({ error: 'unauthorized' }, 401, env)
+        }
+        let body: Record<string, unknown>
+        try {
+          body = (await request.json()) as Record<string, unknown>
+        } catch {
+          return json({ error: 'bad json' }, 400, env)
+        }
+        const name = String(body.name || '').trim()
+        if (!CATEGORY_NAME_RE.test(name)) return json({ error: 'bad category name' }, 400, env)
+        if (BUILTIN_CATEGORY_IDS.has(name) || BUILTIN_CATEGORIES.some((c) => c.label === name)) {
+          return json({ error: 'category exists' }, 409, env)
+        }
+        const exists = await env.DB.prepare('SELECT 1 FROM link_categories WHERE name = ?').bind(name).first()
+        if (exists) return json({ error: 'category exists' }, 409, env)
+        await env.DB.prepare('INSERT INTO link_categories (name, created_at) VALUES (?, ?)')
+          .bind(name, Date.now())
+          .run()
+        return json({ ok: true, category: { id: name, label: name, desc: '自定义分类' } }, 200, env)
+      }
+    }
+
     /* ---- 网址收藏聚合：管理员登录签发 token ---- */
     if (url.pathname === '/api/links/login' && request.method === 'POST') {
       let body: Record<string, unknown>
@@ -350,7 +408,7 @@ export default {
       } catch {
         return json({ error: 'bad json' }, 400, env)
       }
-      const link = parseLinkBody(body)
+      const link = await parseLinkBody(body, env.DB)
       if (!link) return json({ error: 'bad payload' }, 400, env)
       const now = Date.now()
       await env.DB.prepare(
@@ -378,7 +436,7 @@ export default {
         } catch {
           return json({ error: 'bad json' }, 400, env)
         }
-        const link = parseLinkBody(body)
+        const link = await parseLinkBody(body, env.DB)
         if (!link) return json({ error: 'bad payload' }, 400, env)
         await env.DB.prepare(
           'UPDATE links SET category = ?, title = ?, url = ?, note = ?, updated_at = ? WHERE id = ?',

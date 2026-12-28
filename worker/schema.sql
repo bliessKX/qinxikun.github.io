@@ -40,3 +40,10 @@ CREATE TABLE IF NOT EXISTS links (
 );
 
 CREATE INDEX IF NOT EXISTS idx_links_category ON links (category, updated_at DESC);
+
+-- 网址收藏自定义分类：仅存管理员新建的分类，内置 ai / netease 由代码提供
+CREATE TABLE IF NOT EXISTS link_categories (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT    NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);

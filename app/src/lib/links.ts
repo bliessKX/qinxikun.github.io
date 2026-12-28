@@ -6,8 +6,14 @@
 
 import { LB_BASE, LB_ENABLED } from './leaderboard'
 
-export type LinkCategory = 'ai' | 'netease'
+export type LinkCategory = string
 export type LinksSource = 'cloud' | 'offline'
+
+export interface LinkCategoryItem {
+  id: LinkCategory
+  label: string
+  desc: string
+}
 
 export interface LinkItem {
   id: number | string
@@ -19,7 +25,7 @@ export interface LinkItem {
   updatedAt: number
 }
 
-export const CATEGORIES: { id: LinkCategory; label: string; desc: string }[] = [
+export const DEFAULT_CATEGORIES: LinkCategoryItem[] = [
   { id: 'ai', label: 'AI会员', desc: 'AI 工具与会员共享入口' },
   { id: 'netease', label: '网易云会员分享', desc: '网易云音乐会员与歌单分享' },
 ]
@@ -122,10 +128,42 @@ export interface LinkInput {
 }
 
 function validate(input: LinkInput): string | null {
-  if (!CATEGORIES.some((c) => c.id === input.category)) return '请选择分类'
+  if (!input.category.trim()) return '请选择分类'
   if (!input.title.trim()) return '请填写名称'
   if (!/^https?:\/\/\S+$/i.test(input.url.trim())) return '网址需以 http:// 或 https:// 开头'
   return null
+}
+
+/** 拉取分类列表（内置 + 自定义）；服务不可用时返回内置分类 */
+export async function loadCategories(): Promise<LinkCategoryItem[]> {
+  if (LB_ENABLED) {
+    try {
+      const res = await fetch(LB_BASE + '/api/links/categories')
+      if (res.ok) {
+        const j = (await res.json()) as { rows?: LinkCategoryItem[] }
+        if (Array.isArray(j.rows) && j.rows.length) return j.rows
+      }
+    } catch { /* 降级 */ }
+  }
+  return DEFAULT_CATEGORIES
+}
+
+/** 新建自定义分类（需管理员 token），返回最新分类列表 */
+export async function addCategory(name: string): Promise<LinkCategoryItem[]> {
+  if (!LB_ENABLED) throw new Error('未配置云端接口，分类管理暂不可用')
+  const clean = name.trim()
+  if (!/^[\p{L}\p{N}_\- ]{1,24}$/u.test(clean)) throw new Error('分类名需为 1–24 个汉字、字母、数字、空格、- 或 _')
+  let res: Response
+  try {
+    res = await api('/api/links/categories', { method: 'POST', body: JSON.stringify({ name: clean }) })
+  } catch {
+    throw new Error('云端服务暂不可用，请稍后重试')
+  }
+  if (res.status === 401) throw new Error('登录已过期，请重新登录')
+  if (res.status === 409) throw new Error('该分类已存在')
+  if (res.status === 400) throw new Error('分类名不合法')
+  if (!res.ok) throw new Error('新建分类失败，请稍后重试')
+  return loadCategories()
 }
 
 async function handleWrite(res: Response): Promise<void> {
