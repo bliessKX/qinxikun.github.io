@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useRise } from '../App'
 import {
   DEFAULT_CATEGORIES,
@@ -30,8 +31,11 @@ function fmtDate(ts: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+const FEEDBACK_MAIL = 'iceio@outlook.com'
+
 export default function Links() {
   useRise()
+  const navigate = useNavigate()
   const [rows, setRows] = useState<LinkItem[]>([])
   const [categories, setCategories] = useState<LinkCategoryItem[]>(DEFAULT_CATEGORIES)
   const [source, setSource] = useState<LinksSource>('offline')
@@ -185,19 +189,20 @@ export default function Links() {
     setToast('已退出登录')
   }
 
+  function handleBack() {
+    const idx = (window.history.state as { idx?: number } | null)?.idx
+    if (typeof idx === 'number' && idx > 0) navigate(-1)
+    else navigate('/')
+  }
+
+  const feedbackHref = 'mailto:' + FEEDBACK_MAIL
+    + '?subject=' + encodeURIComponent('网址收藏反馈')
+    + '&body=' + encodeURIComponent('页面：' + window.location.href + '\n反馈内容：')
+
   return (
     <div className="page lk-page">
       <div className="page-head">
         <h1><span className="slash">/</span>links</h1>
-        <p>网址收藏聚合站。浏览、访问与一键复制；新增与修改仅管理员登录后可用。</p>
-        <div className="lk-status mono">
-          <span className={'tag ' + (source === 'cloud' ? '' : 'amber')}>
-            {source === 'cloud' ? 'cloud · 云端共享' : 'offline · 只读模式'}
-          </span>
-          <span className="muted">
-            {source === 'cloud' ? '所有访客共享同一份网址' : '云端接口暂不可用，当前仅展示只读示例'}
-          </span>
-        </div>
       </div>
 
       <div className="lk-toolbar rise">
@@ -212,6 +217,7 @@ export default function Links() {
           ))}
         </div>
         <div className="lk-tools">
+          <button className="btn ghost" onClick={handleBack}>← 返回</button>
           <input
             className="lk-input lk-search"
             type="search"
@@ -220,6 +226,7 @@ export default function Links() {
             onChange={(e) => setQuery(e.target.value)}
             aria-label="搜索网址"
           />
+          <a className="btn ghost" href={feedbackHref}>反馈</a>
           {admin ? (
             <>
               <button className="btn" onClick={openAdd}>+ 新增网址</button>
@@ -279,10 +286,6 @@ export default function Links() {
           )
         })
       )}
-
-      <p className="lk-foot muted mono">
-        // 普通访客仅可浏览、打开与复制网址；新增、编辑与删除需管理员验证。
-      </p>
 
       {toast && <div className="lk-toast mono" role="status">{toast}</div>}
 
